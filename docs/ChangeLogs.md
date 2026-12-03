@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-03 - Sync ticket-processing MVP with main performance pipeline
+
+- Merged `main` (`a994dce`) into `feature/ticket-processing-mvp`, retaining lazy MapLibre/map chunking, 6-decimal `.json` browser ward/zone data, constrained basemap tile bounds, and confirmed Ward 109 profiles.
+- Preserved `ISSUE_SOURCE_ID` and its cluster/point layers (`ISSUE_CLUSTER_LAYER_ID`, `ISSUE_CLUSTER_COUNT_LAYER_ID`, `ISSUE_POINT_LAYER_ID`) above ward/basemap layers across Dark ↔ Light theme switches in `ChennaiMap.tsx`.
+- Isolated issue panel, legend, and error CSS (including light-mode and mobile rules) into `app/src/features/issues/issues.css` to minimize shared-file conflict surface in `App.css`, and wrapped the mobile header button row for all four controls.
+
 ## 2026-11-27 - Prevent dark basemap layers obscuring overlays
 
 - Keep all basemap geometry below ward and zone overlays, with symbol labels above them, so dark-style roads and buildings cannot cover parts of the boundaries.

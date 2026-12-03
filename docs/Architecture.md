@@ -25,7 +25,7 @@ Madrasite/
 - A configurable basemap style URL, never hard-coded throughout components.
 - Local GeoJSON for the first map prototype (ward polygons and derived zone boundary lines). Browser copies retain six decimal places and use a `.json` extension for CDN compression; source extracts and canonical geometry remain unchanged. MVT/vector tiles are a later performance option, not an initial requirement.
 - Neutral raster basemap style (Carto Voyager without labels) matching the restrained teal/cool-gray design palette.
-- The `issues` feature owns the issue form, API client, issue source/layers, bilingual strings, and location pin flow. Issue layers are clustered in MapLibre and refreshed from viewport-bounded API queries.
+- The `issues` feature owns the issue form, API client, issue source/layers, `issues.css` styles, bilingual strings, and location pin flow. Issue layers are clustered in MapLibre, preserved above ward/basemap layers across theme switches, and refreshed from viewport-bounded API queries.
 - The API base URL is configured with `VITE_API_BASE_URL`, not embedded in UI components.
 
 ## Typography & Theming
@@ -69,4 +69,10 @@ The backend is Node.js/TypeScript with Express and PostgreSQL/PostGIS. `backend/
 Photos are written outside the public web root through `PhotoStorage`; an unsuccessful database insert triggers cleanup. The service binds to loopback and local CORS origins only. Local files belong to the operating-system account running the API; there is no per-user access control. This is not a cloud deployment or an internet-facing security configuration. In a later hosted phase, replace local storage with private object storage and short-lived signed direct uploads, and tune connection pooling, rate limiting, and operational controls against measured load.
 
 `backend/src/classifier.ts` defines a future category-suggestion adapter but deliberately has no configured model and is not called by report submission. The separate YOLO decision must identify civic-trained weights, licensing/provenance, category mapping, and evaluation targets. Suggestions must remain user-confirmed. Submission should never wait for future inference.
+
+## Branch & integration workflow (`feature/ticket-processing-mvp`)
+
+- Keep issue UI styles isolated in `app/src/features/issues/issues.css` and keep backend/issue logic outside `src/features/map/` so shared-file edits in `ChennaiMap.tsx` and `App.css` remain minimal.
+- Pull updates from `main` into `feature/ticket-processing-mvp` via `git merge main` during active backend development so `feature/ticket-processing-mvp` stays cleanly ahead of `main` with zero conflicts at final integration.
+- Before merging `feature/ticket-processing-mvp` back into `main` (which deploys `app/dist` as a static site on Render), verify frontend lint/build, backend tests/migrations, and graceful handling or environment gating when the local API is not hosted.
 
