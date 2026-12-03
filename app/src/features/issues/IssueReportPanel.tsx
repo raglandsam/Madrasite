@@ -4,6 +4,7 @@ import { ISSUE_STRINGS } from './issueStrings'
 import type { IssueCategory, IssueLocation, IssueReceipt } from './issueTypes'
 import { ISSUE_CATEGORIES } from './issueTypes'
 import { submitIssue } from './issueApi'
+import './issues.css'
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024
 const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])

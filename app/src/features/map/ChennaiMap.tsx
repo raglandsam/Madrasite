@@ -18,14 +18,24 @@ import type { WardCardData } from './authorityTypes'
 import { WardInfoPanel } from './WardInfoPanel'
 import { I18N_STRINGS, type AppLanguage } from './i18n'
 import { MAP_CONFIG, type MapThemeMode } from './mapConfig'
-import { addWardLayers, addZoneLayers, WARD_FILL_LAYER_ID, WARD_SOURCE_ID } from './wardLayers'
+import {
+  addWardLayers,
+  addZoneLayers,
+  WARD_FILL_LAYER_ID,
+  WARD_OUTLINE_LAYER_ID,
+  WARD_SOURCE_ID,
+  ZONE_OUTLINE_LAYER_ID,
+  ZONE_SOURCE_ID,
+} from './wardLayers'
 import type { WardFeatureCollection, WardProperties, ZoneBoundaryFeatureCollection } from './wardTypes'
 import { IssueReportPanel } from '../issues/IssueReportPanel'
 import { fetchIssues } from '../issues/issueApi'
 import { ISSUE_STRINGS } from '../issues/issueStrings'
 import {
   addIssueLayers,
+  ISSUE_CLUSTER_COUNT_LAYER_ID,
   ISSUE_CLUSTER_LAYER_ID,
+  ISSUE_POINT_LAYER_ID,
   ISSUE_SOURCE_ID,
 } from '../issues/issueLayers'
 import type { IssueFeatureCollection, IssueLocation, IssueReceipt } from '../issues/issueTypes'
@@ -74,7 +84,12 @@ function ResetViewIcon() {
   )
 }
 
-async function loadBasemapStyle(mode: MapThemeMode, signal: AbortSignal): Promise<StyleSpecification | string> {
+function getBasemapTileBounds(): [number, number, number, number] {
+  const [[west, south], [east, north]] = MAP_CONFIG.viewportBounds
+  return [west, south, east, north]
+}
+
+async function loadBasemapStyle(mode: MapThemeMode, signal: AbortSignal): Promise<StyleSpecification> {
   const url = MAP_CONFIG.basemapStyles[mode]
   if (!url) {
     return {
@@ -84,6 +99,7 @@ async function loadBasemapStyle(mode: MapThemeMode, signal: AbortSignal): Promis
           type: 'raster',
           tiles: [MAP_CONFIG.basemapTileUrl],
           tileSize: 256,
+          bounds: getBasemapTileBounds(),
           attribution: MAP_CONFIG.basemapAttribution,
         },
       },
@@ -91,94 +107,103 @@ async function loadBasemapStyle(mode: MapThemeMode, signal: AbortSignal): Promis
     }
   }
 
-  try {
-    const res = await fetch(url, { signal })
-    if (!res.ok) return url
-    const style = (await res.json()) as StyleSpecification
+  const res = await fetch(url, { signal })
+  if (!res.ok) {
+    throw new Error(`Basemap style request failed (${res.status}): ${url}`)
+  }
+  const style = (await res.json()) as StyleSpecification
 
-    // Use glyphs supporting both Latin and Tamil character sets
-    style.glyphs = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
+  // Use glyphs supporting both Latin and Tamil character sets
+  style.glyphs = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
 
-    // Bilingual Place/Region text-field expression: English on line 1, Tamil on line 2
-    const bilingualTextField = [
-      'case',
-      ['all', ['has', 'name:latin'], ['has', 'name:nonlatin']],
-      ['concat', ['get', 'name:latin'], '\n', ['get', 'name:nonlatin']],
-      ['all', ['has', 'name_en'], ['has', 'name:ta']],
-      ['concat', ['get', 'name_en'], '\n', ['get', 'name:ta']],
-      ['all', ['has', 'name_en'], ['has', 'name_ta']],
-      ['concat', ['get', 'name_en'], '\n', ['get', 'name:ta']],
-      ['has', 'name:nonlatin'],
-      ['concat', ['coalesce', ['get', 'name:latin'], ['get', 'name_en'], ['get', 'name']], '\n', ['get', 'name:nonlatin']],
-      ['coalesce', ['get', 'name_en'], ['get', 'name']],
-    ]
+  const bilingualTextField = [
+    'case',
+    ['all', ['has', 'name:latin'], ['has', 'name:nonlatin']],
+    ['concat', ['get', 'name:latin'], '\n', ['get', 'name:nonlatin']],
+    ['all', ['has', 'name_en'], ['has', 'name:ta']],
+    ['concat', ['get', 'name_en'], '\n', ['get', 'name:ta']],
+    ['all', ['has', 'name_en'], ['has', 'name_ta']],
+    ['concat', ['get', 'name_en'], '\n', ['get', 'name:ta']],
+    ['has', 'name:nonlatin'],
+    ['concat', ['coalesce', ['get', 'name:latin'], ['get', 'name_en'], ['get', 'name']], '\n', ['get', 'name:nonlatin']],
+    ['coalesce', ['get', 'name_en'], ['get', 'name']],
+  ]
 
-    if (Array.isArray(style.layers)) {
-      for (const layer of style.layers) {
-        if (layer.type === 'symbol') {
-          // Use Noto Sans Regular for complete Tamil Unicode coverage
-          if (layer.layout && 'text-font' in layer.layout) {
-            layer.layout['text-font'] = ['Noto Sans Regular']
-          }
-
-          // Apply dual-language labels to all place, region, and suburb description layers
-          if (
-            layer.id.startsWith('place_') ||
-            layer.id.includes('city') ||
-            layer.id.includes('town') ||
-            layer.id.includes('village') ||
-            layer.id.includes('suburb') ||
-            layer.id.includes('neighborhood')
-          ) {
-            if (layer.layout) {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              layer.layout['text-field'] = bilingualTextField as any
-            }
-          }
+  if (Array.isArray(style.layers)) {
+    for (const layer of style.layers) {
+      if (layer.type === 'symbol') {
+        // Use Noto Sans Regular for complete Tamil Unicode coverage
+        if (layer.layout && 'text-font' in layer.layout) {
+          layer.layout['text-font'] = ['Noto Sans Regular']
         }
 
-        if (mode === 'dark') {
-          // Amplify water bodies
-          if (layer.id === 'water' && layer.type === 'fill' && layer.paint) {
-            layer.paint['fill-color'] = '#103444'
+        // Apply dual-language labels to all place, region, and suburb description layers
+        if (
+          layer.id.startsWith('place_') ||
+          layer.id.includes('city') ||
+          layer.id.includes('town') ||
+          layer.id.includes('village') ||
+          layer.id.includes('suburb') ||
+          layer.id.includes('neighborhood')
+        ) {
+          if (layer.layout) {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            layer.layout['text-field'] = bilingualTextField as any
           }
-          if (layer.id === 'waterway' && layer.type === 'line' && layer.paint) {
-            layer.paint['line-color'] = '#16485e'
+        }
+      }
+
+      if (mode === 'dark') {
+        // Amplify water bodies
+        if (layer.id === 'water' && layer.type === 'fill' && layer.paint) {
+          layer.paint['fill-color'] = '#103444'
+        }
+        if (layer.id === 'waterway' && layer.type === 'line' && layer.paint) {
+          layer.paint['line-color'] = '#16485e'
+        }
+        // Lighten place & street names for high contrast
+        if (layer.type === 'symbol' && layer.paint) {
+          if (layer.id.startsWith('place_') || layer.id.startsWith('highway_name')) {
+            layer.paint['text-color'] = '#e2e8f0'
+            layer.paint['text-halo-color'] = '#050b0d'
+            layer.paint['text-halo-width'] = 1.6
           }
-          // Lighten place & street names for high contrast
-          if (layer.type === 'symbol' && layer.paint) {
-            if (layer.id.startsWith('place_') || layer.id.startsWith('highway_name')) {
-              layer.paint['text-color'] = '#e2e8f0'
-              layer.paint['text-halo-color'] = '#050b0d'
-              layer.paint['text-halo-width'] = 1.6
-            }
-          }
-        } else {
-          // Light Mode (Mild Green Palette)
-          if (layer.type === 'background' && layer.paint) {
-            layer.paint['background-color'] = '#f3f6f1'
-          }
-          if (layer.id === 'water' && layer.type === 'fill' && layer.paint) {
-            layer.paint['fill-color'] = '#b6d7d4'
-          }
-          if (layer.id === 'waterway' && layer.type === 'line' && layer.paint) {
-            layer.paint['line-color'] = '#9ac2be'
-          }
-          if (layer.type === 'symbol' && layer.paint) {
-            if (layer.id.includes('place') || layer.id.includes('highway') || layer.id.includes('road')) {
-              layer.paint['text-color'] = '#1c3624'
-              layer.paint['text-halo-color'] = '#ffffff'
-              layer.paint['text-halo-width'] = 1.5
-            }
+        }
+      } else {
+        // Light Mode (Mild Green Palette)
+        if (layer.type === 'background' && layer.paint) {
+          layer.paint['background-color'] = '#f3f6f1'
+        }
+        if (layer.id === 'water' && layer.type === 'fill' && layer.paint) {
+          layer.paint['fill-color'] = '#b6d7d4'
+        }
+        if (layer.id === 'waterway' && layer.type === 'line' && layer.paint) {
+          layer.paint['line-color'] = '#9ac2be'
+        }
+        if (layer.type === 'symbol' && layer.paint) {
+          if (layer.id.includes('place') || layer.id.includes('highway') || layer.id.includes('road')) {
+            layer.paint['text-color'] = '#1c3624'
+            layer.paint['text-halo-color'] = '#ffffff'
+            layer.paint['text-halo-width'] = 1.5
           }
         }
       }
     }
 
-    return style
-  } catch {
-    return url
+    // Keep symbol labels above geometry; the dark style interleaves the two.
+    const basemapGeometryLayers = style.layers.filter((layer) => layer.type !== 'symbol')
+    const basemapSymbolLayers = style.layers.filter((layer) => layer.type === 'symbol')
+    style.layers = [...basemapGeometryLayers, ...basemapSymbolLayers]
   }
+
+  const tileBounds = getBasemapTileBounds()
+  for (const source of Object.values(style.sources)) {
+    if (source.type === 'vector' || source.type === 'raster' || source.type === 'raster-dem') {
+      source.bounds = tileBounds
+    }
+  }
+
+  return style
 }
 
 function isWardFeatureCollection(value: unknown): value is WardFeatureCollection {
@@ -221,13 +246,16 @@ export function ChennaiMap() {
   const selectedIdRef = useRef<FeatureId | null>(null)
   const wardDataRef = useRef<WardFeatureCollection | null>(null)
   const zoneDataRef = useRef<ZoneBoundaryFeatureCollection | null>(null)
+  const authorityDataRef = useRef<WardCardData | null>(null)
   const rafHoverRef = useRef<number | null>(null)
   const pinModeRef = useRef(false)
+  const styleRevisionRef = useRef(0)
 
   const [themeMode, setThemeMode] = useState<MapThemeMode>(() => {
     const saved = localStorage.getItem('madrasite_theme')
     return saved === 'light' ? 'light' : 'dark'
   })
+  const themeModeRef = useRef<MapThemeMode>(themeMode)
 
   const [lang, setLang] = useState<AppLanguage>(() => {
     const saved = localStorage.getItem('madrasite_lang')
@@ -270,6 +298,7 @@ export function ChennaiMap() {
 
   const toggleTheme = () => {
     const nextMode = themeMode === 'dark' ? 'light' : 'dark'
+    themeModeRef.current = nextMode
     setThemeMode(nextMode)
     localStorage.setItem('madrasite_theme', nextMode)
   }
@@ -280,8 +309,10 @@ export function ChennaiMap() {
     localStorage.setItem('madrasite_lang', nextLang)
   }
 
-  // Load authority data once on mount
+  // Load authority data only after the first ward selection.
   useEffect(() => {
+    if (!selectedWard || authorityData) return
+
     const abortController = new AbortController()
     let destroyed = false
 
@@ -289,6 +320,7 @@ export function ChennaiMap() {
       try {
         const data = await fetchWardCardData(abortController.signal)
         if (destroyed) return
+        authorityDataRef.current = data
         setAuthorityData(data)
         setAuthorityStatus('ready')
       } catch (error) {
@@ -302,7 +334,7 @@ export function ChennaiMap() {
       destroyed = true
       abortController.abort()
     }
-  }, [])
+  }, [selectedWard, authorityData])
 
   useEffect(() => {
     const container = mapContainerRef.current
@@ -315,7 +347,7 @@ export function ChennaiMap() {
     const initMap = async () => {
       try {
         setStatus('loading')
-        const style = await loadBasemapStyle(themeMode, abortController.signal)
+        const style = await loadBasemapStyle(themeModeRef.current, abortController.signal)
         if (destroyed) return
 
         map = new MapLibreMap({
@@ -323,6 +355,11 @@ export function ChennaiMap() {
           style,
           center: [...MAP_CONFIG.fallbackCenter] as [number, number],
           zoom: MAP_CONFIG.fallbackZoom,
+          minZoom: MAP_CONFIG.minimumZoom,
+          maxZoom: MAP_CONFIG.maximumZoom,
+          maxBounds: MAP_CONFIG.viewportBounds,
+          dragRotate: false,
+          pitchWithRotate: false,
           attributionControl: { compact: true },
         })
         mapRef.current = map
@@ -405,6 +442,7 @@ export function ChennaiMap() {
 
           selectedIdRef.current = nextId
           map.setFeatureState({ source: WARD_SOURCE_ID, id: nextId }, { selected: true })
+          if (!authorityDataRef.current) setAuthorityStatus('loading')
           setSelectedWard(feature.properties as WardProperties)
         }
 
@@ -416,6 +454,7 @@ export function ChennaiMap() {
             setIssueLocation({ longitude: event.lngLat.lng, latitude: event.lngLat.lat, accuracy: null })
             return
           }
+          if (!map.getLayer(WARD_FILL_LAYER_ID)) return
           // Deselect when clicking outside any ward polygon
           const hits = map.queryRenderedFeatures(event.point, { layers: [WARD_FILL_LAYER_ID] })
           if (hits.length === 0) {
@@ -456,9 +495,9 @@ export function ChennaiMap() {
             boundsRef.current = bounds
             if (destroyed) return
 
-            addWardLayers(map, wardData, themeMode)
+            addWardLayers(map, wardData, themeModeRef.current)
             if (zoneData) {
-              addZoneLayers(map, zoneData, themeMode)
+              addZoneLayers(map, zoneData, themeModeRef.current)
             }
             const emptyIssues: IssueFeatureCollection = { type: 'FeatureCollection', features: [], truncated: false }
             addIssueLayers(map, emptyIssues)
@@ -531,7 +570,7 @@ export function ChennaiMap() {
           }
         }
 
-        map.once('load', setupWards)
+        map.once('style.load', setupWards)
       } catch (error) {
         if (destroyed || (error instanceof DOMException && error.name === 'AbortError')) return
         setErrorMessage(error instanceof Error ? error.message : 'The basemap could not be loaded.')
@@ -558,6 +597,98 @@ export function ChennaiMap() {
         mapRef.current = null
       }
     }
+  }, [])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+
+    const abortController = new AbortController()
+    const styleRevision = ++styleRevisionRef.current
+
+    const applyTheme = async () => {
+      try {
+        const style = await loadBasemapStyle(themeMode, abortController.signal)
+        if (abortController.signal.aborted) return
+
+        map.once('style.load', () => {
+          if (styleRevision !== styleRevisionRef.current) return
+
+          const wardData = wardDataRef.current
+          const zoneData = zoneDataRef.current
+          try {
+            const currentTheme = themeModeRef.current
+            if (wardData) addWardLayers(map, wardData, currentTheme)
+            if (zoneData) addZoneLayers(map, zoneData, currentTheme)
+            if (!map.getSource(ISSUE_SOURCE_ID)) {
+              addIssueLayers(map, { type: 'FeatureCollection', features: [], truncated: false })
+            }
+
+            if (selectedIdRef.current !== null) {
+              map.setFeatureState({ source: WARD_SOURCE_ID, id: selectedIdRef.current }, { selected: true })
+            }
+          } catch (error) {
+            setErrorMessage(error instanceof Error ? error.message : 'The map theme could not be changed.')
+            setStatus('error')
+          }
+        })
+
+        map.setStyle(style, {
+          transformStyle: (previousStyle, nextStyle) => {
+            if (!previousStyle) return nextStyle
+
+            const wardSource = previousStyle.sources[WARD_SOURCE_ID]
+            const zoneSource = previousStyle.sources[ZONE_SOURCE_ID]
+            const issueSource = previousStyle.sources[ISSUE_SOURCE_ID]
+            const overlayLayerIds = new Set([
+              WARD_FILL_LAYER_ID,
+              WARD_OUTLINE_LAYER_ID,
+              `${ZONE_OUTLINE_LAYER_ID}-casing`,
+              ZONE_OUTLINE_LAYER_ID,
+            ])
+            const issueLayerIds = new Set([
+              ISSUE_CLUSTER_LAYER_ID,
+              ISSUE_CLUSTER_COUNT_LAYER_ID,
+              ISSUE_POINT_LAYER_ID,
+            ])
+            const overlayLayers = previousStyle.layers.filter((layer) => overlayLayerIds.has(layer.id))
+            const issueLayers = previousStyle.layers.filter((layer) => issueLayerIds.has(layer.id))
+            const reusableSources = Object.fromEntries(
+              Object.entries(nextStyle.sources).flatMap(([id, nextSource]) => {
+                const previousSource = previousStyle.sources[id]
+                return previousSource && JSON.stringify(previousSource) === JSON.stringify(nextSource)
+                  ? [[id, previousSource]]
+                  : []
+              }),
+            )
+            const nextLayers = [...nextStyle.layers]
+            const firstSymbolIndex = nextLayers.findIndex((layer) => layer.type === 'symbol')
+            nextLayers.splice(firstSymbolIndex < 0 ? nextLayers.length : firstSymbolIndex, 0, ...overlayLayers)
+            nextLayers.push(...issueLayers)
+
+            return {
+              ...nextStyle,
+              sources: {
+                ...nextStyle.sources,
+                ...reusableSources,
+                ...(wardSource ? { [WARD_SOURCE_ID]: wardSource } : {}),
+                ...(zoneSource ? { [ZONE_SOURCE_ID]: zoneSource } : {}),
+                ...(issueSource ? { [ISSUE_SOURCE_ID]: issueSource } : {}),
+              },
+              layers: nextLayers,
+            }
+          },
+        })
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        setErrorMessage(error instanceof Error ? error.message : 'The map theme could not be changed.')
+        setStatus('error')
+      }
+    }
+
+    void applyTheme()
+
+    return () => abortController.abort()
   }, [themeMode])
 
   const resetMap = () => {
@@ -570,7 +701,25 @@ export function ChennaiMap() {
       selectedIdRef.current = null
     }
     setSelectedWard(null)
-    map.fitBounds(bounds, { padding: { top: 72, right: 72, bottom: 72, left: 72 }, duration: 700, maxZoom: 12 })
+
+    requestAnimationFrame(() => {
+      const mapBounds = map.getContainer().getBoundingClientRect()
+      const shell = map.getContainer().parentElement
+      const header = shell?.querySelector('.site-header-bar')?.getBoundingClientRect()
+      const card = shell?.querySelector('.ward-card')?.getBoundingClientRect()
+      const isMobile = window.matchMedia('(max-width: 44rem)').matches
+
+      map.fitBounds(bounds, {
+        padding: {
+          top: header ? Math.max(72, header.bottom - mapBounds.top + 16) : 72,
+          right: isMobile || !card ? 16 : Math.max(72, mapBounds.right - card.left + 16),
+          bottom: isMobile && card ? Math.max(72, mapBounds.bottom - card.top + 16) : 72,
+          left: 16,
+        },
+        duration: 700,
+        maxZoom: 12,
+      })
+    })
   }
 
   const deselectWard = () => {
