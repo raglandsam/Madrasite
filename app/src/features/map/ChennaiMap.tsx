@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import {
   LngLatBounds,
   Map as MapLibreMap,
+  Marker,
+  GeoJSONSource,
   NavigationControl,
   ScaleControl,
   setWorkerUrl,
@@ -18,6 +20,15 @@ import { I18N_STRINGS, type AppLanguage } from './i18n'
 import { MAP_CONFIG, type MapThemeMode } from './mapConfig'
 import { addWardLayers, addZoneLayers, WARD_FILL_LAYER_ID, WARD_SOURCE_ID } from './wardLayers'
 import type { WardFeatureCollection, WardProperties, ZoneBoundaryFeatureCollection } from './wardTypes'
+import { IssueReportPanel } from '../issues/IssueReportPanel'
+import { fetchIssues } from '../issues/issueApi'
+import { ISSUE_STRINGS } from '../issues/issueStrings'
+import {
+  addIssueLayers,
+  ISSUE_CLUSTER_LAYER_ID,
+  ISSUE_SOURCE_ID,
+} from '../issues/issueLayers'
+import type { IssueFeatureCollection, IssueLocation, IssueReceipt } from '../issues/issueTypes'
 
 setWorkerUrl(workerUrl)
 
@@ -202,12 +213,16 @@ function wardBounds(wards: WardFeatureCollection) {
 export function ChennaiMap() {
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
+  const issuePinMarkerRef = useRef<Marker | null>(null)
+  const issueRequestRef = useRef<AbortController | null>(null)
+  const refreshIssuesRef = useRef<(() => void) | null>(null)
   const boundsRef = useRef<LngLatBounds | null>(null)
   const hoveredIdRef = useRef<FeatureId | null>(null)
   const selectedIdRef = useRef<FeatureId | null>(null)
   const wardDataRef = useRef<WardFeatureCollection | null>(null)
   const zoneDataRef = useRef<ZoneBoundaryFeatureCollection | null>(null)
   const rafHoverRef = useRef<number | null>(null)
+  const pinModeRef = useRef(false)
 
   const [themeMode, setThemeMode] = useState<MapThemeMode>(() => {
     const saved = localStorage.getItem('madrasite_theme')
@@ -224,8 +239,34 @@ export function ChennaiMap() {
   const [selectedWard, setSelectedWard] = useState<WardProperties | null>(null)
   const [authorityData, setAuthorityData] = useState<WardCardData | null>(null)
   const [authorityStatus, setAuthorityStatus] = useState<AuthorityStatus>('loading')
+  const [reportOpen, setReportOpen] = useState(false)
+  const [pinMode, setPinMode] = useState(false)
+  const [issueLocation, setIssueLocation] = useState<IssueLocation | null>(null)
+  const [issueReceipt, setIssueReceipt] = useState<IssueReceipt | null>(null)
+  const [issueMapError, setIssueMapError] = useState(false)
+  const [issueMapTruncated, setIssueMapTruncated] = useState(false)
 
   const t = I18N_STRINGS[lang]
+  const issueText = ISSUE_STRINGS[lang]
+
+  useEffect(() => {
+    pinModeRef.current = pinMode
+  }, [pinMode])
+
+  useEffect(() => {
+    issuePinMarkerRef.current?.remove()
+    issuePinMarkerRef.current = null
+    const map = mapRef.current
+    if (!map || !issueLocation) return
+
+    issuePinMarkerRef.current = new Marker({ color: '#f59e0b' })
+      .setLngLat([issueLocation.longitude, issueLocation.latitude])
+      .addTo(map)
+    return () => {
+      issuePinMarkerRef.current?.remove()
+      issuePinMarkerRef.current = null
+    }
+  }, [issueLocation, status])
 
   const toggleTheme = () => {
     const nextMode = themeMode === 'dark' ? 'light' : 'dark'
@@ -340,6 +381,12 @@ export function ChennaiMap() {
 
         const handleWardClick = (event: MapLayerMouseEvent) => {
           if (!map) return
+          if (pinModeRef.current) {
+            pinModeRef.current = false
+            setPinMode(false)
+            setIssueLocation({ longitude: event.lngLat.lng, latitude: event.lngLat.lat, accuracy: null })
+            return
+          }
           const feature = event.features?.[0]
           if (!feature) {
             clearSelection()
@@ -363,6 +410,12 @@ export function ChennaiMap() {
 
         const handleMapClick = (event: MapMouseEvent) => {
           if (!map) return
+          if (pinModeRef.current) {
+            pinModeRef.current = false
+            setPinMode(false)
+            setIssueLocation({ longitude: event.lngLat.lng, latitude: event.lngLat.lat, accuracy: null })
+            return
+          }
           // Deselect when clicking outside any ward polygon
           const hits = map.queryRenderedFeatures(event.point, { layers: [WARD_FILL_LAYER_ID] })
           if (hits.length === 0) {
@@ -407,6 +460,8 @@ export function ChennaiMap() {
             if (zoneData) {
               addZoneLayers(map, zoneData, themeMode)
             }
+            const emptyIssues: IssueFeatureCollection = { type: 'FeatureCollection', features: [], truncated: false }
+            addIssueLayers(map, emptyIssues)
 
             // Restore selection feature state if a ward was already selected
             if (selectedIdRef.current !== null) {
@@ -420,6 +475,53 @@ export function ChennaiMap() {
             map.on('mouseleave', WARD_FILL_LAYER_ID, handleWardMouseLeave)
             map.on('click', WARD_FILL_LAYER_ID, handleWardClick)
             map.on('click', handleMapClick)
+            map.on('click', ISSUE_CLUSTER_LAYER_ID, async (event) => {
+              if (pinModeRef.current) {
+                pinModeRef.current = false
+                setPinMode(false)
+                setIssueLocation({ longitude: event.lngLat.lng, latitude: event.lngLat.lat, accuracy: null })
+                return
+              }
+              const feature = map?.queryRenderedFeatures(event.point, { layers: [ISSUE_CLUSTER_LAYER_ID] })[0]
+              const clusterId = feature?.properties?.cluster_id
+              const source = map?.getSource(ISSUE_SOURCE_ID)
+              if (!map || typeof clusterId !== 'number' || !(source instanceof GeoJSONSource)) return
+              try {
+                const zoom = await source.getClusterExpansionZoom(clusterId)
+                map.easeTo({ center: event.lngLat, zoom })
+              } catch {
+                setIssueMapError(true)
+              }
+            })
+
+            const refreshIssues = () => {
+              const currentMap = map
+              if (!currentMap) return
+              issueRequestRef.current?.abort()
+              const controller = new AbortController()
+              issueRequestRef.current = controller
+              void fetchIssues(
+                [
+                  [currentMap.getBounds().getWest(), currentMap.getBounds().getSouth()],
+                  [currentMap.getBounds().getEast(), currentMap.getBounds().getNorth()],
+                ],
+                controller.signal,
+              )
+                .then((issues) => {
+                  if (controller.signal.aborted) return
+                  const source = currentMap.getSource(ISSUE_SOURCE_ID)
+                  if (source instanceof GeoJSONSource) source.setData(issues)
+                  setIssueMapError(false)
+                  setIssueMapTruncated(issues.truncated)
+                })
+                .catch((error: unknown) => {
+                  if (controller.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) return
+                  setIssueMapError(true)
+                })
+            }
+            refreshIssuesRef.current = refreshIssues
+            map.on('moveend', refreshIssues)
+            refreshIssues()
 
             setStatus('ready')
           } catch (error) {
@@ -446,6 +548,11 @@ export function ChennaiMap() {
         cancelAnimationFrame(rafHoverRef.current)
         rafHoverRef.current = null
       }
+      issueRequestRef.current?.abort()
+      issueRequestRef.current = null
+      refreshIssuesRef.current = null
+      issuePinMarkerRef.current?.remove()
+      issuePinMarkerRef.current = null
       if (map) {
         map.remove()
         mapRef.current = null
@@ -472,7 +579,23 @@ export function ChennaiMap() {
       map.setFeatureState({ source: WARD_SOURCE_ID, id: selectedIdRef.current }, { selected: false })
       selectedIdRef.current = null
     }
+
     setSelectedWard(null)
+  }
+
+  const closeReport = () => {
+    setReportOpen(false)
+    setPinMode(false)
+    pinModeRef.current = false
+    setIssueLocation(null)
+    setIssueReceipt(null)
+  }
+
+  const handleIssueSubmitted = (receipt: IssueReceipt) => {
+    setIssueReceipt(receipt)
+    setPinMode(false)
+    pinModeRef.current = false
+    refreshIssuesRef.current?.()
   }
 
   return (
@@ -536,10 +659,66 @@ export function ChennaiMap() {
             title={t.returnToChennai}
           >
             <ResetViewIcon />
-            <span>{t.returnToChennai}</span>
+            <span className="reset-view-label">{t.returnToChennai}</span>
+          </button>
+          <button
+            type="button"
+            className="header-action-btn issue-report-button"
+            onClick={() => {
+              setIssueReceipt(null)
+              setIssueLocation(null)
+              setReportOpen(true)
+            }}
+            disabled={status !== 'ready'}
+            aria-label={issueText.report}
+          >
+            <span aria-hidden="true">+</span>
+            <span className="issue-report-button__text">{issueText.report}</span>
           </button>
         </div>
       </header>
+
+      {reportOpen && !issueReceipt && (
+        <IssueReportPanel
+          lang={lang}
+          location={issueLocation}
+          pinMode={pinMode}
+          onClose={closeReport}
+          onLocationSelected={setIssueLocation}
+          onPinModeChange={(enabled) => {
+            setPinMode(enabled)
+            pinModeRef.current = enabled
+          }}
+          onSubmitted={handleIssueSubmitted}
+        />
+      )}
+      {reportOpen && issueReceipt && (
+        <aside className="issue-panel issue-receipt" aria-labelledby="issue-receipt-title">
+          <div className="issue-panel__header">
+            <h2 id="issue-receipt-title">{issueText.receiptTitle}</h2>
+            <button type="button" className="issue-panel__close" onClick={closeReport} aria-label={issueText.close}>×</button>
+          </div>
+          <p>{issueText.receiptPrefix}: <code>{issueReceipt.id}</code></p>
+          <p>{issueReceipt.wardMatchStatus === 'matched' ? issueText.receiptMatched : issueText.receiptBoundary}</p>
+        </aside>
+      )}
+      {!reportOpen && (
+        <div className="issue-legend" aria-label={issueText.pinLegend}>
+          <strong>{issueText.pinLegend}</strong>
+          {Object.entries(issueText.categories).map(([category, label]) => (
+            <span className={`issue-legend__item issue-legend__item--${category}`} key={category}>{label}</span>
+          ))}
+        </div>
+      )}
+      {issueMapError && (
+        <div className="issue-map-error" role="alert">
+          {issueText.issueLoadError}
+          <button type="button" onClick={() => refreshIssuesRef.current?.()}>{issueText.retry}</button>
+        </div>
+      )}
+      {!issueMapError && issueMapTruncated && (
+        <div className="issue-map-error" role="status">{issueText.issueMapTruncated}</div>
+      )}
 
       <WardInfoPanel
         ward={selectedWard}

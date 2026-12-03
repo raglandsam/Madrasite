@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-11-24 - Local issue-reporting scope expansion
+
+- Expanded the approved milestone from map-only to include anonymous local issue submission, with required browser/manual coordinates, one private image, four user-selected categories, receipt confirmation, and clustered issue pins.
+- Added a loopback-only Express/TypeScript API with PostgreSQL/PostGIS schema, GiST-indexed ward/report geometries, viewport issue queries, and `ST_Covers` ward assignment using the canonical 2025 GCC boundaries.
+- Kept photos in private local storage behind an adapter; cloud deployment and direct-to-object-storage uploads remain future scope.
+- Added a classifier adapter contract only. YOLO model selection, weights, inference, and validation are deferred to a separate decision; no model predictions are simulated.
+- Updated `AGENTS.md`, `docs/Context.md`, `docs/Architecture.md`, and the app/backend setup guides to record the scope change and local-only boundary.
+
 ## 2026-11-09 — Rendering performance optimization and professional icon polish
 
 - Optimized map hover event handling: transitioned from full-canvas mousemove and synchronous `queryRenderedFeatures` to layer-targeted event listener (`map.on('mousemove', WARD_FILL_LAYER_ID)`) with `requestAnimationFrame` batching and early returns.

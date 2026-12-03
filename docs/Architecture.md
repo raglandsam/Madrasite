@@ -7,7 +7,8 @@ Madrasite/
 ├─ AGENTS.md
 ├─ app/                         # Vite + React + TypeScript frontend
 │  ├─ public/data/wards/         # Browser-ready ward geometry
-│  └─ src/features/map/          # Map-specific UI and layers
+│  └─ src/features/              # Independent map and issue-report features
+├─ backend/                      # Loopback Express API, PostGIS migrations, and tests
 ├─ data/wards/
 │  ├─ source/                    # Untouched GCC exports
 │  └─ canonical/                 # Validated EPSG:4326 GeoJSON
@@ -22,6 +23,8 @@ Madrasite/
 - A configurable basemap style URL, never hard-coded throughout components.
 - Local GeoJSON for the first map prototype (ward polygons and derived zone boundary lines). MVT/vector tiles are a later performance option, not an initial requirement.
 - Neutral raster basemap style (Carto Voyager without labels) matching the restrained teal/cool-gray design palette.
+- The `issues` feature owns the issue form, API client, issue source/layers, bilingual strings, and location pin flow. Issue layers are clustered in MapLibre and refreshed from viewport-bounded API queries.
+- The API base URL is configured with `VITE_API_BASE_URL`, not embedded in UI components.
 
 ## Typography & Theming
 
@@ -30,7 +33,9 @@ Madrasite/
 
 ## Map feature boundaries
 
-`src/features/map/` owns map configuration, source-property types, visual layer definitions, and selection UI. It must not contain product logic for future civic reports or backend APIs.
+`src/features/map/` owns map configuration, source-property types, ward/zone layers, and ward selection UI. It must not contain database or backend logic.
+
+`src/features/issues/` owns the report form and client-side issue-map behavior. `backend/src/` owns API validation, persistence contracts, local photo storage, and the future classifier interface. The map feature integrates issue layer functions but contains no database or server logic.
 
 ## Data flow
 
@@ -52,4 +57,14 @@ Static source-backed JSON datasets have been collected for ward cards. They live
 The selected-ward card fetches the browser-ready authority JSON separately from map geometry and indexes records by ward number, zone number, and Assembly Constituency ID. Candidate ward labels carry nameConfirmed: no; the UI appends * at render time. Missing records are shown as missing or pending, not inferred. No database or backend is needed for this snapshot.
 
 Only 108 of 200 ward-to-Assembly links are populated in GCC's 2025 ward layer. Keep other links explicitly unmapped until an official crosswalk is available. See docs/WARD_AND_AUTHORITY_DATA.md.
+
+## Local ticket-processing MVP (2026-11-24)
+
+The approved issue-report scope is a local, anonymous MVP. The browser requests geolocation when opening a report form and supports a manual map pin if permission is denied or GPS is unavailable. The report API rejects missing/out-of-range coordinates, unknown categories, missing/multiple files, and photos over 10 MiB. Allowed photo formats are JPEG, PNG, and WebP; the server verifies file signatures instead of trusting the browser MIME value. Categories are `garbage`, `potholes`, `damaged_poles` (Damaged poles), and `water_logging` (Waterlogging). The user selects the category in this phase.
+
+The backend is Node.js/TypeScript with Express and PostgreSQL/PostGIS. `backend/migrations/001_initial.sql` creates the spatial schema and GiST indexes. `backend/src/seedWards.ts` imports the unchanged, validated canonical GCC 2025 ward GeoJSON; it refuses to seed unless all 200 expected ward features and verified IDs are present. Report assignment uses `ST_Covers`: exactly one matching ward is assigned, multiple matches are stored as boundary-ambiguous with no guessed ward ID, and no match is rejected. Issue retrieval requires a WGS84 viewport bounding box and uses the spatial index; responses contain coordinates, category, ward match, and timestamp only—never photo URLs.
+
+Photos are written outside the public web root through `PhotoStorage`; an unsuccessful database insert triggers cleanup. The service binds to loopback and local CORS origins only. Local files belong to the operating-system account running the API; there is no per-user access control. This is not a cloud deployment or an internet-facing security configuration. In a later hosted phase, replace local storage with private object storage and short-lived signed direct uploads, and tune connection pooling, rate limiting, and operational controls against measured load.
+
+`backend/src/classifier.ts` defines a future category-suggestion adapter but deliberately has no configured model and is not called by report submission. The separate YOLO decision must identify civic-trained weights, licensing/provenance, category mapping, and evaluation targets. Suggestions must remain user-confirmed. Submission should never wait for future inference.
 
