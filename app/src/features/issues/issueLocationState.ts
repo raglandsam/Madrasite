@@ -1,10 +1,14 @@
 import type { IssueLocation } from './issueTypes'
 
+/** Maximum acceptable accuracy radius (meters) for browser geolocation fixes. */
+export const MAX_BROWSER_LOCATION_ACCURACY_METERS = 2000
+
 export type LocationStatus =
   | 'idle'
   | 'requesting'
   | 'ready'
   | 'outside_gcc'
+  | 'imprecise'
   | 'denied'
   | 'unavailable'
   | 'timeout'
@@ -16,6 +20,7 @@ export type LocationMessages = {
   requesting: string
   locationReady: string
   locationOutsideGcc: string
+  locationImprecise: string
   locationDenied: string
   locationUnavailable: string
   locationTimeout: string
@@ -32,6 +37,10 @@ export type ResolvedLocationBanner = {
   isOutsideGcc: boolean
 }
 
+export function isBrowserLocationAccurate(accuracy: number | null): boolean {
+  return accuracy !== null && Number.isFinite(accuracy) && accuracy <= MAX_BROWSER_LOCATION_ACCURACY_METERS
+}
+
 export function transitionLocationStatusForPinMode(
   currentStatus: LocationStatus,
   enteringPinMode: boolean,
@@ -40,6 +49,21 @@ export function transitionLocationStatusForPinMode(
     return 'idle'
   }
   return currentStatus
+}
+
+export function shouldShowLocationRequiredHint({
+  status,
+  location,
+  isLocationEligible,
+  pinMode,
+}: {
+  status: LocationStatus
+  location: IssueLocation | null
+  isLocationEligible: boolean
+  pinMode: boolean
+}): boolean {
+  if (pinMode || status === 'requesting') return false
+  return !location || !isLocationEligible
 }
 
 export function resolveLocationBanner({
@@ -93,6 +117,7 @@ export function resolveLocationBanner({
     idle: messages.locationRequired,
     ready: messages.locationReady,
     outside_gcc: messages.locationOutsideGcc,
+    imprecise: messages.locationImprecise,
     denied: messages.locationDenied,
     unavailable: messages.locationUnavailable,
     timeout: messages.locationTimeout,
@@ -107,4 +132,3 @@ export function resolveLocationBanner({
     isOutsideGcc: false,
   }
 }
-

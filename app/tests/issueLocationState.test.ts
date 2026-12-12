@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  isBrowserLocationAccurate,
+  MAX_BROWSER_LOCATION_ACCURACY_METERS,
   resolveLocationBanner,
+  shouldShowLocationRequiredHint,
   transitionLocationStatusForPinMode,
 } from '../src/features/issues/issueLocationState.ts'
 import { ISSUE_STRINGS } from '../src/features/issues/issueStrings.ts'
@@ -36,8 +39,9 @@ test('resolveLocationBanner persists outside-GCC warning for both GPS and manual
   })
 })
 
-test('resolveLocationBanner persists geolocation errors until user takes another action', () => {
+test('resolveLocationBanner persists geolocation errors including imprecise network fixes', () => {
   for (const [status, expectedMessage] of [
+    ['imprecise', messages.locationImprecise],
     ['denied', messages.locationDenied],
     ['unavailable', messages.locationUnavailable],
     ['timeout', messages.locationTimeout],
@@ -60,9 +64,58 @@ test('resolveLocationBanner persists geolocation errors until user takes another
   }
 })
 
+test('isBrowserLocationAccurate accepts <= 2 km fixes and rejects imprecise or missing accuracy', () => {
+  assert.equal(isBrowserLocationAccurate(25), true)
+  assert.equal(isBrowserLocationAccurate(MAX_BROWSER_LOCATION_ACCURACY_METERS), true)
+  assert.equal(isBrowserLocationAccurate(MAX_BROWSER_LOCATION_ACCURACY_METERS + 1), false)
+  assert.equal(isBrowserLocationAccurate(15000), false)
+  assert.equal(isBrowserLocationAccurate(null), false)
+  assert.equal(isBrowserLocationAccurate(Number.NaN), false)
+})
+
+test('shouldShowLocationRequiredHint hides bottom hint while requesting or pinning to prevent transient flicker', () => {
+  assert.equal(
+    shouldShowLocationRequiredHint({
+      status: 'requesting',
+      location: null,
+      isLocationEligible: false,
+      pinMode: false,
+    }),
+    false,
+  )
+  assert.equal(
+    shouldShowLocationRequiredHint({
+      status: 'denied',
+      location: null,
+      isLocationEligible: false,
+      pinMode: true,
+    }),
+    false,
+  )
+  assert.equal(
+    shouldShowLocationRequiredHint({
+      status: 'imprecise',
+      location: null,
+      isLocationEligible: false,
+      pinMode: false,
+    }),
+    true,
+  )
+  assert.equal(
+    shouldShowLocationRequiredHint({
+      status: 'ready',
+      location: { longitude: 80.2613, latitude: 13.0806, accuracy: 25 },
+      isLocationEligible: true,
+      pinMode: false,
+    }),
+    false,
+  )
+})
+
 test('transitionLocationStatusForPinMode avoids false permission denied and preserves existing warnings', () => {
   assert.equal(transitionLocationStatusForPinMode('requesting', true), 'idle')
   assert.equal(transitionLocationStatusForPinMode('outside_gcc', true), 'outside_gcc')
+  assert.equal(transitionLocationStatusForPinMode('imprecise', true), 'imprecise')
   assert.equal(transitionLocationStatusForPinMode('denied', true), 'denied')
 
   const canceledFromRequesting = resolveLocationBanner({
@@ -78,4 +131,3 @@ test('transitionLocationStatusForPinMode avoids false permission denied and pres
     isOutsideGcc: false,
   })
 })
-

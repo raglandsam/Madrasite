@@ -5,7 +5,9 @@ import type { IssueCategory, IssueLocation, IssueReceipt } from './issueTypes'
 import { ISSUE_CATEGORIES } from './issueTypes'
 import { submitIssue } from './issueApi'
 import {
+  isBrowserLocationAccurate,
   resolveLocationBanner,
+  shouldShowLocationRequiredHint,
   transitionLocationStatusForPinMode,
   type LocationStatus,
 } from './issueLocationState'
@@ -80,13 +82,26 @@ export function IssueReportPanel({
           accuracy: Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null,
         }
         if (!Number.isFinite(nextLocation.longitude) || !Number.isFinite(nextLocation.latitude)) {
+          onLocationSelected(null)
           setLocationStatus('unavailable')
+          return
+        }
+        const eligible = isWithinGccBounds(nextLocation.longitude, nextLocation.latitude)
+        if (!eligible) {
+          onPinModeChange(false)
+          onLocationSelected(nextLocation)
+          setLocationStatus('outside_gcc')
+          return
+        }
+        if (!isBrowserLocationAccurate(nextLocation.accuracy)) {
+          onPinModeChange(false)
+          onLocationSelected(null)
+          setLocationStatus('imprecise')
           return
         }
         onPinModeChange(false)
         onLocationSelected(nextLocation)
-        const eligible = isWithinGccBounds(nextLocation.longitude, nextLocation.latitude)
-        setLocationStatus(eligible ? 'ready' : 'outside_gcc')
+        setLocationStatus('ready')
       } catch {
         setLocationStatus('error')
       }
@@ -305,7 +320,12 @@ export function IssueReportPanel({
         >
           {submitting ? text.submitting : text.submit}
         </button>
-        {(!location || !isLocationEligible) && <p className="issue-panel__hint">{text.locationRequired}</p>}
+        {shouldShowLocationRequiredHint({
+          status: locationStatus,
+          location,
+          isLocationEligible,
+          pinMode,
+        }) && <p className="issue-panel__hint">{text.locationRequired}</p>}
       </form>
     </aside>
   )
