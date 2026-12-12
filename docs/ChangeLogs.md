@@ -1,5 +1,9 @@
 # Change log
 
+## 2026-12-12 - Keep light-mode zone boundaries continuous
+
+- Removed the `[3, 1]` `line-dasharray` from `ZONE_OUTLINE_LAYER_ID` in light mode (`app/src/features/map/wardLayers.ts`) so adjacent GCC zone boundaries render as clean continuous strokes instead of fragmented, out-of-phase dashes.
+
 ## 2026-12-12 - Enforce 25 km Chennai bounds lock and parallel resource preloading
 
 - Centered `MAP_CONFIG` (`CHENNAI_CENTER = [80.2328, 13.0436]`) with a 25 km periphery radius (`MAX_PERIPHERY_RADIUS_KM = 25`, `computePeripheryBounds`, `minimumZoom: 10`, `fallbackZoom: 10.8`) so users stay focused on Chennai without zooming out across South India, with unit verification in `app/tests/mapConfig.test.ts`.
