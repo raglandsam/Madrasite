@@ -7,7 +7,6 @@ import {
   setWorkerUrl,
   type MapLayerMouseEvent,
   type MapMouseEvent,
-  type StyleSpecification,
 } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -16,6 +15,7 @@ import type { WardCardData } from './authorityTypes'
 import { WardInfoPanel } from './WardInfoPanel'
 import { I18N_STRINGS, type AppLanguage } from './i18n'
 import { MAP_CONFIG, type MapThemeMode } from './mapConfig'
+import { loadBasemapStyle, loadWardData, loadZoneData } from './mapPreload'
 import {
   addWardLayers,
   addZoneLayers,
@@ -69,140 +69,6 @@ function ResetViewIcon() {
       <path d="M3 3v5h5" />
     </svg>
   )
-}
-
-function getBasemapTileBounds(): [number, number, number, number] {
-  const [[west, south], [east, north]] = MAP_CONFIG.viewportBounds
-  return [west, south, east, north]
-}
-
-async function loadBasemapStyle(mode: MapThemeMode, signal: AbortSignal): Promise<StyleSpecification> {
-  const url = MAP_CONFIG.basemapStyles[mode]
-  if (!url) {
-    return {
-      version: 8,
-      sources: {
-        osm: {
-          type: 'raster',
-          tiles: [MAP_CONFIG.basemapTileUrl],
-          tileSize: 256,
-          bounds: getBasemapTileBounds(),
-          attribution: MAP_CONFIG.basemapAttribution,
-        },
-      },
-      layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
-    }
-  }
-
-  const res = await fetch(url, { signal })
-  if (!res.ok) {
-    throw new Error(`Basemap style request failed (${res.status}): ${url}`)
-  }
-  const style = (await res.json()) as StyleSpecification
-
-  // Use glyphs supporting both Latin and Tamil character sets
-  style.glyphs = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
-
-  const bilingualTextField = [
-    'case',
-    ['all', ['has', 'name:latin'], ['has', 'name:nonlatin']],
-    ['concat', ['get', 'name:latin'], '\n', ['get', 'name:nonlatin']],
-    ['all', ['has', 'name_en'], ['has', 'name:ta']],
-    ['concat', ['get', 'name_en'], '\n', ['get', 'name:ta']],
-    ['all', ['has', 'name_en'], ['has', 'name_ta']],
-    ['concat', ['get', 'name_en'], '\n', ['get', 'name:ta']],
-    ['has', 'name:nonlatin'],
-    ['concat', ['coalesce', ['get', 'name:latin'], ['get', 'name_en'], ['get', 'name']], '\n', ['get', 'name:nonlatin']],
-    ['coalesce', ['get', 'name_en'], ['get', 'name']],
-  ]
-
-  if (Array.isArray(style.layers)) {
-    for (const layer of style.layers) {
-      if (layer.type === 'symbol') {
-        // Use Noto Sans Regular for complete Tamil Unicode coverage
-        if (layer.layout && 'text-font' in layer.layout) {
-          layer.layout['text-font'] = ['Noto Sans Regular']
-        }
-
-        // Apply dual-language labels to all place, region, and suburb description layers
-        if (
-          layer.id.startsWith('place_') ||
-          layer.id.includes('city') ||
-          layer.id.includes('town') ||
-          layer.id.includes('village') ||
-          layer.id.includes('suburb') ||
-          layer.id.includes('neighborhood')
-        ) {
-          if (layer.layout) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            layer.layout['text-field'] = bilingualTextField as any
-          }
-        }
-      }
-
-      if (mode === 'dark') {
-        // Amplify water bodies
-        if (layer.id === 'water' && layer.type === 'fill' && layer.paint) {
-          layer.paint['fill-color'] = '#103444'
-        }
-        if (layer.id === 'waterway' && layer.type === 'line' && layer.paint) {
-          layer.paint['line-color'] = '#16485e'
-        }
-        // Lighten place & street names for high contrast
-        if (layer.type === 'symbol' && layer.paint) {
-          if (layer.id.startsWith('place_') || layer.id.startsWith('highway_name')) {
-            layer.paint['text-color'] = '#e2e8f0'
-            layer.paint['text-halo-color'] = '#050b0d'
-            layer.paint['text-halo-width'] = 1.6
-          }
-        }
-      } else {
-        // Light Mode (Mild Green Palette)
-        if (layer.type === 'background' && layer.paint) {
-          layer.paint['background-color'] = '#f3f6f1'
-        }
-        if (layer.id === 'water' && layer.type === 'fill' && layer.paint) {
-          layer.paint['fill-color'] = '#b6d7d4'
-        }
-        if (layer.id === 'waterway' && layer.type === 'line' && layer.paint) {
-          layer.paint['line-color'] = '#9ac2be'
-        }
-        if (layer.type === 'symbol' && layer.paint) {
-          if (layer.id.includes('place') || layer.id.includes('highway') || layer.id.includes('road')) {
-            layer.paint['text-color'] = '#1c3624'
-            layer.paint['text-halo-color'] = '#ffffff'
-            layer.paint['text-halo-width'] = 1.5
-          }
-        }
-      }
-    }
-
-    // Keep symbol labels above geometry; the dark style interleaves the two.
-    const basemapGeometryLayers = style.layers.filter((layer) => layer.type !== 'symbol')
-    const basemapSymbolLayers = style.layers.filter((layer) => layer.type === 'symbol')
-    style.layers = [...basemapGeometryLayers, ...basemapSymbolLayers]
-  }
-
-  const tileBounds = getBasemapTileBounds()
-  for (const source of Object.values(style.sources)) {
-    if (source.type === 'vector' || source.type === 'raster' || source.type === 'raster-dem') {
-      source.bounds = tileBounds
-    }
-  }
-
-  return style
-}
-
-function isWardFeatureCollection(value: unknown): value is WardFeatureCollection {
-  if (!value || typeof value !== 'object') return false
-  const candidate = value as { type?: unknown; features?: unknown }
-  return candidate.type === 'FeatureCollection' && Array.isArray(candidate.features) && candidate.features.length > 0
-}
-
-function isZoneBoundaryFeatureCollection(value: unknown): value is ZoneBoundaryFeatureCollection {
-  if (!value || typeof value !== 'object') return false
-  const candidate = value as { type?: unknown; features?: unknown }
-  return candidate.type === 'FeatureCollection' && Array.isArray(candidate.features)
 }
 
 function wardBounds(wards: WardFeatureCollection) {
@@ -304,6 +170,13 @@ export function ChennaiMap() {
     const initMap = async () => {
       try {
         setStatus('loading')
+        const wardPromise = wardDataRef.current
+          ? Promise.resolve(wardDataRef.current)
+          : loadWardData(abortController.signal)
+        const zonePromise = zoneDataRef.current !== null
+          ? Promise.resolve(zoneDataRef.current)
+          : loadZoneData(abortController.signal)
+
         const style = await loadBasemapStyle(themeModeRef.current, abortController.signal)
         if (destroyed) return
 
@@ -413,25 +286,12 @@ export function ChennaiMap() {
             let zoneData = zoneDataRef.current
 
             if (!wardData) {
-              const [wardResponse, zoneResponse] = await Promise.all([
-                fetch(MAP_CONFIG.wardDataUrl, { signal: abortController.signal }),
-                fetch(MAP_CONFIG.zoneDataUrl, { signal: abortController.signal }),
-              ])
-
-              if (!wardResponse.ok) throw new Error('Ward data request failed with status ' + wardResponse.status + '.')
-
-              const parsedWards: unknown = await wardResponse.json()
-              if (!isWardFeatureCollection(parsedWards)) throw new Error('The ward dataset is not a valid GeoJSON FeatureCollection.')
-
-              wardData = parsedWards
-              wardDataRef.current = parsedWards
-
-              if (zoneResponse.ok) {
-                const parsedZones: unknown = await zoneResponse.json()
-                if (isZoneBoundaryFeatureCollection(parsedZones)) {
-                  zoneData = parsedZones
-                  zoneDataRef.current = parsedZones
-                }
+              const [loadedWards, loadedZones] = await Promise.all([wardPromise, zonePromise])
+              wardData = loadedWards
+              wardDataRef.current = loadedWards
+              if (loadedZones) {
+                zoneData = loadedZones
+                zoneDataRef.current = loadedZones
               }
             }
 

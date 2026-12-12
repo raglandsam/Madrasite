@@ -1,5 +1,10 @@
 # Change log
 
+## 2026-12-12 - Enforce 25 km Chennai bounds lock and parallel resource preloading
+
+- Centered `MAP_CONFIG` (`CHENNAI_CENTER = [80.2328, 13.0436]`) with a 25 km periphery radius (`MAX_PERIPHERY_RADIUS_KM = 25`, `computePeripheryBounds`, `minimumZoom: 10`, `fallbackZoom: 10.8`) so users stay focused on Chennai without zooming out across South India, with unit verification in `app/tests/mapConfig.test.ts`.
+- Extracted basemap style and GeoJSON boundary loading into `app/src/features/map/mapPreload.ts` and added HTML `preconnect`/`preload` links plus boot-time `preloadMapResources()` in `app/src/App.tsx` to eliminate fresh-cache sequential load waterfalls.
+
 ## 2026-11-27 - Prevent dark basemap layers obscuring overlays
 
 - Keep all basemap geometry below ward and zone overlays, with symbol labels above them, so dark-style roads and buildings cannot cover parts of the boundaries.

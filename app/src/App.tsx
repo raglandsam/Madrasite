@@ -1,5 +1,8 @@
 import { lazy, Suspense } from 'react'
 import './App.css'
+import { preloadMapResources } from './features/map/mapPreload'
+
+preloadMapResources()
 
 const ChennaiMap = lazy(async () => {
   const module = await import('./features/map/ChennaiMap')
