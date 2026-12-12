@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-12 - Explicit capability gate for static vs. API-backed builds
+
+- Added `app/src/features/issues/issueConfig.ts` (`resolveIssueConfig`, `ISSUE_CONFIG`) so issue reporting activates only when `VITE_API_BASE_URL` is a valid HTTP(S) URL (matching HTTPS safety on HTTPS pages) and `VITE_ENABLE_ISSUES` is not disabled.
+- Removed the hardcoded `http://127.0.0.1:3001` fallback from `issueApi.ts` so static deployments without an API URL cleanly skip issue layer setup, API polling, and issue overlays instead of raising network errors.
+- Lazy-loaded issue overlay components and `issues.css` behind `ISSUE_CONFIG.enabled` via `IssueOverlays.tsx`, and added Node unit tests in `app/tests/issueConfig.test.ts` (`npm --prefix app test`).
+
 ## 2026-12-03 - Sync ticket-processing MVP with main performance pipeline
 
 - Merged `main` (`a994dce`) into `feature/ticket-processing-mvp`, retaining lazy MapLibre/map chunking, 6-decimal `.json` browser ward/zone data, constrained basemap tile bounds, and confirmed Ward 109 profiles.

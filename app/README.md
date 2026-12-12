@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Copy `.env.example` to `.env` and set `VITE_API_BASE_URL` if the local API is not at `http://127.0.0.1:3001`.
+Copy `.env.example` to `.env` to enable local issue reporting (`VITE_API_BASE_URL=http://127.0.0.1:3001`). When `VITE_API_BASE_URL` is unset (for example in static-only deployments) or `VITE_ENABLE_ISSUES=false`, the app runs cleanly in map-only mode with issue UI, layers, and API requests disabled.
 
 ## Local issue API
 
