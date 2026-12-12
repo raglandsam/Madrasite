@@ -108,7 +108,7 @@ export function IssueReportPanel({
           geolocation?.getCurrentPosition(
             handleSuccess,
             (fallbackError) => handleError(fallbackError, false),
-            { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
+            { enableHighAccuracy: false, timeout: 5000, maximumAge: resetStatus ? 0 : 120000 },
           )
           return
         } catch {
@@ -131,7 +131,7 @@ export function IssueReportPanel({
       geolocation.getCurrentPosition(
         handleSuccess,
         (error) => handleError(error, true),
-        { enableHighAccuracy: true, timeout: 6000, maximumAge: resetStatus ? 0 : 30000 },
+        { enableHighAccuracy: true, timeout: 3500, maximumAge: resetStatus ? 0 : 30000 },
       )
     } catch {
       setLocationStatus('error')
@@ -235,7 +235,10 @@ export function IssueReportPanel({
       <p className="issue-panel__privacy">{text.privacy}</p>
 
       <div className="issue-panel__location">
-        <p className={isLocationError ? 'issue-panel__status--warning' : undefined} role="status">
+        <p
+          className={isLocationError ? 'issue-panel__status--warning' : undefined}
+          role={isLocationError ? 'alert' : 'status'}
+        >
           {pinMode ? text.pinning : locationMessage}
         </p>
         {location && (
@@ -250,6 +253,7 @@ export function IssueReportPanel({
             onClick={() => {
               manualPinSelectedRef.current = false
               onPinModeChange(false)
+              onLocationSelected(null)
               requestLocation()
             }}
           >

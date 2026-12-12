@@ -13,8 +13,8 @@ function haversineKm(lng1: number, lat1: number, lng2: number, lat2: number): nu
   return 2 * r * Math.asin(Math.sqrt(a))
 }
 
-test('viewportBounds extends ~50 km around Chennai center and minimumZoom blocks wide zoom-out', () => {
-  assert.equal(MAX_PERIPHERY_RADIUS_KM, 50)
+test('viewportBounds extends ~25 km around Chennai center and contains all GCC wards', () => {
+  assert.equal(MAX_PERIPHERY_RADIUS_KM, 25)
   assert.ok(MAP_CONFIG.minimumZoom >= 10)
 
   const [centerLng, centerLat] = CHENNAI_CENTER
@@ -26,8 +26,12 @@ test('viewportBounds extends ~50 km around Chennai center and minimumZoom blocks
   const northKm = haversineKm(centerLng, centerLat, centerLng, north)
 
   for (const dist of [westKm, eastKm, southKm, northKm]) {
-    assert.ok(dist >= 49.5 && dist <= 50.5, `Expected ~50 km radius, got ${dist.toFixed(2)} km`)
+    assert.ok(dist >= 24.5 && dist <= 25.5, `Expected ~25 km radius, got ${dist.toFixed(2)} km`)
   }
 
-  assert.deepEqual(MAP_CONFIG.viewportBounds, computePeripheryBounds(CHENNAI_CENTER, 50))
+  // Canonical GCC 2025 ward extent must stay inside the 25 km periphery envelope
+  assert.ok(west < 80.134 && east > 80.332)
+  assert.ok(south < 12.852 && north > 13.235)
+
+  assert.deepEqual(MAP_CONFIG.viewportBounds, computePeripheryBounds(CHENNAI_CENTER, 25))
 })

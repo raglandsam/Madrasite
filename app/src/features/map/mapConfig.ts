@@ -6,7 +6,7 @@ const env: Partial<ImportMetaEnv> = typeof import.meta !== 'undefined' && import
 export const CHENNAI_CENTER = [80.2328, 13.0436] as const
 
 /** Maximum allowed panning/zoom-out radius around Chennai's center in kilometers. */
-export const MAX_PERIPHERY_RADIUS_KM = 50
+export const MAX_PERIPHERY_RADIUS_KM = 25
 
 const KM_PER_DEGREE_LAT = 110.574
 const KM_PER_DEGREE_LON_EQUATOR = 111.32

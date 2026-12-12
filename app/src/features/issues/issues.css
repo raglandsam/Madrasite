@@ -76,7 +76,11 @@
 }
 
 .issue-panel__status--warning {
-  color: #fbbf24 !important;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 0.45rem;
+  color: #fde68a !important;
+  background: rgba(245, 158, 11, 0.14);
   font-weight: 600;
 }
 
@@ -289,7 +293,11 @@
 }
 
 .theme-light .issue-panel__status--warning {
-  color: #fbbf24 !important;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 0.45rem;
+  color: #fde68a !important;
+  background: rgba(245, 158, 11, 0.14);
   font-weight: 600;
 }
 
@@ -326,7 +334,9 @@
 }
 
 .theme-light .issue-panel__status--warning {
-  color: #b45309 !important;
+  border-color: rgba(217, 119, 6, 0.4);
+  color: #92400e !important;
+  background: rgba(245, 158, 11, 0.12);
 }
 
 .theme-light .issue-legend {
