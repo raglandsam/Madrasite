@@ -75,6 +75,15 @@
   background: rgba(45, 212, 191, 0.05);
 }
 
+.issue-panel__status--warning {
+  color: #fbbf24 !important;
+  font-weight: 600;
+}
+
+.map-shell.is-pinning .maplibregl-canvas {
+  cursor: crosshair !important;
+}
+
 .issue-panel__coordinates {
   color: #e2e8f0 !important;
   font-variant-numeric: tabular-nums;
@@ -279,7 +288,16 @@
   background: rgba(46, 107, 55, 0.05);
 }
 
-.theme-light .issue-panel__coordinates {
+.theme-light .issue-panel__status--warning {
+  color: #fbbf24 !important;
+  font-weight: 600;
+}
+
+.map-shell.is-pinning .maplibregl-canvas {
+  cursor: crosshair !important;
+}
+
+.issue-panel__coordinates {
   color: #244b2d !important;
 }
 
@@ -307,6 +325,10 @@
   color: #9f1239;
 }
 
+.theme-light .issue-panel__status--warning {
+  color: #b45309 !important;
+}
+
 .theme-light .issue-legend {
   color: #244b2d;
   background: rgba(248, 250, 246, 0.94);
@@ -325,6 +347,11 @@
     width: calc(100vw - 1.5rem);
     max-height: min(72dvh, 38rem);
     padding: 0.9rem;
+  }
+
+  .issue-panel.is-pinning .issue-panel__privacy,
+  .issue-panel.is-pinning .issue-panel__form {
+    display: none;
   }
 
   .issue-legend {

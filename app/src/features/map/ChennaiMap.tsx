@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   LngLatBounds,
   Map as MapLibreMap,
@@ -282,8 +282,17 @@ export function ChennaiMap() {
   const t = I18N_STRINGS[lang]
   const issueText = ISSUE_STRINGS[lang]
 
+  const handlePinModeChange = useCallback((enabled: boolean) => {
+    setPinMode(enabled)
+    pinModeRef.current = enabled
+  }, [])
+
   useEffect(() => {
     pinModeRef.current = pinMode
+    const map = mapRef.current
+    if (map) {
+      map.getCanvas().style.cursor = pinMode ? 'crosshair' : ''
+    }
   }, [pinMode])
 
   useEffect(() => {
@@ -292,12 +301,19 @@ export function ChennaiMap() {
     const map = mapRef.current
     if (!ISSUE_CONFIG.enabled || !map || !issueLocation) return
 
-    issuePinMarkerRef.current = new Marker({ color: '#f59e0b' })
+    const marker = new Marker({ color: '#f59e0b', draggable: true })
       .setLngLat([issueLocation.longitude, issueLocation.latitude])
       .addTo(map)
+    marker.on('dragend', () => {
+      const lngLat = marker.getLngLat()
+      setIssueLocation({ longitude: lngLat.lng, latitude: lngLat.lat, accuracy: null })
+    })
+    issuePinMarkerRef.current = marker
     return () => {
-      issuePinMarkerRef.current?.remove()
-      issuePinMarkerRef.current = null
+      marker.remove()
+      if (issuePinMarkerRef.current === marker) {
+        issuePinMarkerRef.current = null
+      }
     }
   }, [issueLocation, status])
 
@@ -380,7 +396,7 @@ export function ChennaiMap() {
             map.setFeatureState({ source: WARD_SOURCE_ID, id: hoveredIdRef.current }, { hover: false })
             hoveredIdRef.current = null
           }
-          if (map) map.getCanvas().style.cursor = ''
+          if (map) map.getCanvas().style.cursor = pinModeRef.current ? 'crosshair' : ''
         }
 
         const clearSelection = () => {
@@ -400,7 +416,7 @@ export function ChennaiMap() {
           const nextId = feature.id ?? (feature.properties?.ward_id as FeatureId | undefined)
           if (nextId === undefined || nextId === hoveredIdRef.current) return
 
-          map.getCanvas().style.cursor = 'pointer'
+          map.getCanvas().style.cursor = pinModeRef.current ? 'crosshair' : 'pointer'
 
           if (rafHoverRef.current !== null) {
             cancelAnimationFrame(rafHoverRef.current)
@@ -758,7 +774,7 @@ export function ChennaiMap() {
   }
 
   return (
-    <section className={`map-shell theme-${themeMode}`} aria-label="Interactive Chennai municipal ward map">
+    <section className={`map-shell theme-${themeMode}${pinMode ? ' is-pinning' : ''}`} aria-label="Interactive Chennai municipal ward map">
       <div className="map-canvas" ref={mapContainerRef} />
 
       {/* Top Header Bar */}
@@ -851,10 +867,7 @@ export function ChennaiMap() {
             issueMapTruncated={issueMapTruncated}
             onCloseReport={closeReport}
             onLocationSelected={setIssueLocation}
-            onPinModeChange={(enabled) => {
-              setPinMode(enabled)
-              pinModeRef.current = enabled
-            }}
+            onPinModeChange={handlePinModeChange}
             onSubmitted={handleIssueSubmitted}
             onRetryIssues={() => refreshIssuesRef.current?.()}
           />

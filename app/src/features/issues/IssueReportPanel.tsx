@@ -29,7 +29,7 @@ export function IssueReportPanel({
   onSubmitted,
 }: Props) {
   const text = ISSUE_STRINGS[lang]
-  const [locationStatus, setLocationStatus] = useState<'requesting' | 'ready' | 'denied' | 'unsupported'>('requesting')
+  const [locationStatus, setLocationStatus] = useState<'requesting' | 'ready' | 'denied' | 'unavailable' | 'unsupported'>('requesting')
   const [category, setCategory] = useState<IssueCategory | ''>('')
   const [photo, setPhoto] = useState<File | null>(null)
   const [photoError, setPhotoError] = useState('')
@@ -47,25 +47,46 @@ export function IssueReportPanel({
       return
     }
     if (resetStatus) setLocationStatus('requesting')
+
+    const handleSuccess = (position: GeolocationPosition) => {
+      if (locationRequestIdRef.current !== requestId || manualPinSelectedRef.current) return
+      onPinModeChange(false)
+      onLocationSelected({
+        longitude: position.coords.longitude,
+        latitude: position.coords.latitude,
+        accuracy: position.coords.accuracy,
+      })
+      setLocationStatus('ready')
+    }
+
+    const handleError = (error: GeolocationPositionError, allowCoarseFallback: boolean) => {
+      if (locationRequestIdRef.current !== requestId) return
+      if (
+        allowCoarseFallback &&
+        (error.code === error.POSITION_UNAVAILABLE || error.code === error.TIMEOUT)
+      ) {
+        navigator.geolocation.getCurrentPosition(
+          handleSuccess,
+          (fallbackError) => handleError(fallbackError, false),
+          { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
+        )
+        return
+      }
+      if (error.code === error.PERMISSION_DENIED) {
+        setLocationStatus('denied')
+      } else if (error.code === error.POSITION_UNAVAILABLE || error.code === error.TIMEOUT) {
+        setLocationStatus('unavailable')
+      } else {
+        setLocationStatus('unsupported')
+      }
+    }
+
     navigator.geolocation.getCurrentPosition(
-      (position) => {
-        if (locationRequestIdRef.current !== requestId || manualPinSelectedRef.current) return
-        onLocationSelected({
-          longitude: position.coords.longitude,
-          latitude: position.coords.latitude,
-          accuracy: position.coords.accuracy,
-        })
-        setLocationStatus('ready')
-      },
-      (error) => {
-        if (locationRequestIdRef.current !== requestId) return
-        setLocationStatus(error.code === error.PERMISSION_DENIED || error.code === error.POSITION_UNAVAILABLE
-          ? 'denied'
-          : 'unsupported')
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+      handleSuccess,
+      (error) => handleError(error, true),
+      { enableHighAccuracy: true, timeout: 6000, maximumAge: 30000 },
     )
-  }, [onLocationSelected])
+  }, [onLocationSelected, onPinModeChange])
 
   useEffect(() => {
     const requestId = window.setTimeout(() => requestLocation(false), 0)
@@ -74,6 +95,15 @@ export function IssueReportPanel({
       locationRequestIdRef.current += 1
     }
   }, [requestLocation])
+
+  useEffect(() => {
+    if (!pinMode) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onPinModeChange(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [pinMode, onPinModeChange])
 
   const handlePhotoChange = (file: File | null) => {
     setPhoto(null)
@@ -110,15 +140,23 @@ export function IssueReportPanel({
     }
   }
 
-  const locationMessage = location ? text.locationReady : {
-    requesting: text.requesting,
-    ready: text.locationReady,
-    denied: text.locationDenied,
-    unsupported: text.locationUnsupported,
-  }[locationStatus]
+  const locationMessage = locationStatus === 'requesting'
+    ? text.requesting
+    : location
+      ? text.locationReady
+      : {
+          ready: text.locationReady,
+          denied: text.locationDenied,
+          unavailable: text.locationUnavailable,
+          unsupported: text.locationUnsupported,
+        }[locationStatus]
+
+  const isLocationError = !pinMode && !location && (
+    locationStatus === 'denied' || locationStatus === 'unavailable' || locationStatus === 'unsupported'
+  )
 
   return (
-    <aside className="issue-panel" aria-labelledby="issue-panel-title">
+    <aside className={`issue-panel${pinMode ? ' is-pinning' : ''}`} aria-labelledby="issue-panel-title">
       <div className="issue-panel__header">
         <div>
           <span className="issue-panel__eyebrow">{text.report}</span>
@@ -130,7 +168,9 @@ export function IssueReportPanel({
       <p className="issue-panel__privacy">{text.privacy}</p>
 
       <div className="issue-panel__location">
-        <p role="status">{pinMode ? text.pinning : locationMessage}</p>
+        <p className={isLocationError ? 'issue-panel__status--warning' : undefined} role="status">
+          {pinMode ? text.pinning : locationMessage}
+        </p>
         {location && (
           <p className="issue-panel__coordinates">
             {text.selectedPin}: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
@@ -142,6 +182,7 @@ export function IssueReportPanel({
             className="issue-panel__secondary"
             onClick={() => {
               manualPinSelectedRef.current = false
+              onPinModeChange(false)
               requestLocation()
             }}
           >
@@ -155,12 +196,12 @@ export function IssueReportPanel({
               if (nextMode) {
                 manualPinSelectedRef.current = true
                 locationRequestIdRef.current += 1
-                setLocationStatus('denied')
+                if (locationStatus === 'requesting') setLocationStatus('denied')
               }
               onPinModeChange(nextMode)
             }}
           >
-            {text.choosePin}
+            {pinMode ? text.cancelPin : text.choosePin}
           </button>
         </div>
       </div>
