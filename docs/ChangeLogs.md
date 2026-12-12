@@ -7,6 +7,8 @@
 - Lazy-loaded issue overlay components and `issues.css` behind `ISSUE_CONFIG.enabled` via `IssueOverlays.tsx`, and added Node unit tests in `app/tests/issueConfig.test.ts` (`npm --prefix app test`).
 - Fixed `backend/src/seedWards.ts` record keys (`ward_id`, `zone_id`) to match PostgreSQL `jsonb_to_recordset` columns and verified PostGIS 3.7 migration, 200-ward seeding, and end-to-end API spatial routing.
 - Improved issue location & pin UX: added coarse geolocation fallback and distinct permission/unavailable messages in `IssueReportPanel.tsx`, added `crosshair` cursor, Escape-to-cancel, compact mobile pin mode, and draggable issue markers (`dragend` sync) in `ChennaiMap.tsx`.
+- Added client-side GCC ward coverage verification (`gccCoverage.ts`) so browser geolocation or pins outside Greater Chennai Corporation limits immediately inform users they are ineligible to post an issue and disable submission, plus distinct handling for denied/timeout/insecure/unexpected geolocation exceptions and fresh `maximumAge: 0` manual retries.
+- Centered map bounds (`CHENNAI_CENTER = [80.2328, 13.0436]`) with a 50 km periphery radius (`computePeripheryBounds`, `minimumZoom: 10`) blocking wide zoom-out beyond Chennai, and added parallel HTML preloads + `mapPreload.ts` to remove fresh-cache initial-load waterfalls.
 
 ## 2026-12-03 - Sync ticket-processing MVP with main performance pipeline
 

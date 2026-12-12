@@ -12,16 +12,31 @@ const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 type Props = {
   lang: AppLanguage
   location: IssueLocation | null
+  isLocationEligible: boolean
+  isWithinGccBounds: (longitude: number, latitude: number) => boolean
   pinMode: boolean
   onClose: () => void
-  onLocationSelected: (location: IssueLocation) => void
+  onLocationSelected: (location: IssueLocation | null) => void
   onPinModeChange: (enabled: boolean) => void
   onSubmitted: (receipt: IssueReceipt) => void
 }
 
+type LocationStatus =
+  | 'requesting'
+  | 'ready'
+  | 'outside_gcc'
+  | 'denied'
+  | 'unavailable'
+  | 'timeout'
+  | 'insecure_context'
+  | 'unsupported'
+  | 'error'
+
 export function IssueReportPanel({
   lang,
   location,
+  isLocationEligible,
+  isWithinGccBounds,
   pinMode,
   onClose,
   onLocationSelected,
@@ -29,7 +44,7 @@ export function IssueReportPanel({
   onSubmitted,
 }: Props) {
   const text = ISSUE_STRINGS[lang]
-  const [locationStatus, setLocationStatus] = useState<'requesting' | 'ready' | 'denied' | 'unavailable' | 'unsupported'>('requesting')
+  const [locationStatus, setLocationStatus] = useState<LocationStatus>('requesting')
   const [category, setCategory] = useState<IssueCategory | ''>('')
   const [photo, setPhoto] = useState<File | null>(null)
   const [photoError, setPhotoError] = useState('')
@@ -40,7 +55,21 @@ export function IssueReportPanel({
 
   const requestLocation = useCallback((resetStatus = true) => {
     const requestId = ++locationRequestIdRef.current
-    if (!navigator.geolocation) {
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      window.setTimeout(() => {
+        if (locationRequestIdRef.current === requestId) setLocationStatus('insecure_context')
+      }, 0)
+      return
+    }
+
+    let geolocation: Geolocation | undefined
+    try {
+      geolocation = navigator.geolocation
+    } catch {
+      geolocation = undefined
+    }
+
+    if (!geolocation) {
       window.setTimeout(() => {
         if (locationRequestIdRef.current === requestId) setLocationStatus('unsupported')
       }, 0)
@@ -50,13 +79,23 @@ export function IssueReportPanel({
 
     const handleSuccess = (position: GeolocationPosition) => {
       if (locationRequestIdRef.current !== requestId || manualPinSelectedRef.current) return
-      onPinModeChange(false)
-      onLocationSelected({
-        longitude: position.coords.longitude,
-        latitude: position.coords.latitude,
-        accuracy: position.coords.accuracy,
-      })
-      setLocationStatus('ready')
+      try {
+        const nextLocation: IssueLocation = {
+          longitude: position.coords.longitude,
+          latitude: position.coords.latitude,
+          accuracy: Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null,
+        }
+        if (!Number.isFinite(nextLocation.longitude) || !Number.isFinite(nextLocation.latitude)) {
+          setLocationStatus('unavailable')
+          return
+        }
+        onPinModeChange(false)
+        onLocationSelected(nextLocation)
+        const eligible = isWithinGccBounds(nextLocation.longitude, nextLocation.latitude)
+        setLocationStatus(eligible ? 'ready' : 'outside_gcc')
+      } catch {
+        setLocationStatus('error')
+      }
     }
 
     const handleError = (error: GeolocationPositionError, allowCoarseFallback: boolean) => {
@@ -65,28 +104,39 @@ export function IssueReportPanel({
         allowCoarseFallback &&
         (error.code === error.POSITION_UNAVAILABLE || error.code === error.TIMEOUT)
       ) {
-        navigator.geolocation.getCurrentPosition(
-          handleSuccess,
-          (fallbackError) => handleError(fallbackError, false),
-          { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
-        )
-        return
+        try {
+          geolocation?.getCurrentPosition(
+            handleSuccess,
+            (fallbackError) => handleError(fallbackError, false),
+            { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
+          )
+          return
+        } catch {
+          setLocationStatus('error')
+          return
+        }
       }
       if (error.code === error.PERMISSION_DENIED) {
         setLocationStatus('denied')
-      } else if (error.code === error.POSITION_UNAVAILABLE || error.code === error.TIMEOUT) {
+      } else if (error.code === error.TIMEOUT) {
+        setLocationStatus('timeout')
+      } else if (error.code === error.POSITION_UNAVAILABLE) {
         setLocationStatus('unavailable')
       } else {
-        setLocationStatus('unsupported')
+        setLocationStatus('error')
       }
     }
 
-    navigator.geolocation.getCurrentPosition(
-      handleSuccess,
-      (error) => handleError(error, true),
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 30000 },
-    )
-  }, [onLocationSelected, onPinModeChange])
+    try {
+      geolocation.getCurrentPosition(
+        handleSuccess,
+        (error) => handleError(error, true),
+        { enableHighAccuracy: true, timeout: 6000, maximumAge: resetStatus ? 0 : 30000 },
+      )
+    } catch {
+      setLocationStatus('error')
+    }
+  }, [isWithinGccBounds, onLocationSelected, onPinModeChange])
 
   useEffect(() => {
     const requestId = window.setTimeout(() => requestLocation(false), 0)
@@ -106,18 +156,23 @@ export function IssueReportPanel({
   }, [pinMode, onPinModeChange])
 
   const handlePhotoChange = (file: File | null) => {
-    setPhoto(null)
-    setPhotoError('')
-    if (!file) return
-    if (file.size > MAX_PHOTO_BYTES) {
-      setPhotoError(text.errors.photoTooLarge)
-      return
-    }
-    if (!PHOTO_TYPES.has(file.type)) {
+    try {
+      setPhoto(null)
+      setPhotoError('')
+      if (!file) return
+      if (file.size > MAX_PHOTO_BYTES) {
+        setPhotoError(text.errors.photoTooLarge)
+        return
+      }
+      if (!PHOTO_TYPES.has(file.type)) {
+        setPhotoError(text.errors.photoType)
+        return
+      }
+      setPhoto(file)
+    } catch {
+      setPhoto(null)
       setPhotoError(text.errors.photoType)
-      return
     }
-    setPhoto(file)
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -128,6 +183,10 @@ export function IssueReportPanel({
       return
     }
     if (!category || !location) return
+    if (!isLocationEligible || !isWithinGccBounds(location.longitude, location.latitude)) {
+      setSubmitError(text.locationOutsideGcc)
+      return
+    }
 
     setSubmitting(true)
     try {
@@ -140,19 +199,27 @@ export function IssueReportPanel({
     }
   }
 
+  const effectiveOutsideGcc = Boolean(location) && !isLocationEligible
   const locationMessage = locationStatus === 'requesting'
     ? text.requesting
-    : location
-      ? text.locationReady
-      : {
-          ready: text.locationReady,
-          denied: text.locationDenied,
-          unavailable: text.locationUnavailable,
-          unsupported: text.locationUnsupported,
-        }[locationStatus]
+    : effectiveOutsideGcc
+      ? text.locationOutsideGcc
+      : location
+        ? text.locationReady
+        : {
+            ready: text.locationReady,
+            outside_gcc: text.locationOutsideGcc,
+            denied: text.locationDenied,
+            unavailable: text.locationUnavailable,
+            timeout: text.locationTimeout,
+            insecure_context: text.locationInsecureContext,
+            unsupported: text.locationUnsupported,
+            error: text.locationErrorFallback,
+          }[locationStatus]
 
-  const isLocationError = !pinMode && !location && (
-    locationStatus === 'denied' || locationStatus === 'unavailable' || locationStatus === 'unsupported'
+  const isLocationError = !pinMode && (
+    effectiveOutsideGcc ||
+    (!location && locationStatus !== 'requesting' && locationStatus !== 'ready')
   )
 
   return (
@@ -173,7 +240,7 @@ export function IssueReportPanel({
         </p>
         {location && (
           <p className="issue-panel__coordinates">
-            {text.selectedPin}: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
+            {effectiveOutsideGcc ? text.detectedOutsidePin : text.selectedPin}: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
           </p>
         )}
         <div className="issue-panel__location-actions">
@@ -241,11 +308,11 @@ export function IssueReportPanel({
         <button
           type="submit"
           className="issue-panel__submit"
-          disabled={submitting || !location || !category || !photo}
+          disabled={submitting || !location || !isLocationEligible || !category || !photo}
         >
           {submitting ? text.submitting : text.submit}
         </button>
-        {!location && <p className="issue-panel__hint">{text.locationRequired}</p>}
+        {(!location || !isLocationEligible) && <p className="issue-panel__hint">{text.locationRequired}</p>}
       </form>
     </aside>
   )

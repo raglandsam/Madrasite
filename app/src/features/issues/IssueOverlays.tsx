@@ -9,11 +9,13 @@ type IssueOverlaysProps = {
   reportOpen: boolean
   pinMode: boolean
   issueLocation: IssueLocation | null
+  isLocationEligible: boolean
+  isWithinGccBounds: (longitude: number, latitude: number) => boolean
   issueReceipt: IssueReceipt | null
   issueMapError: boolean
   issueMapTruncated: boolean
   onCloseReport: () => void
-  onLocationSelected: (location: IssueLocation) => void
+  onLocationSelected: (location: IssueLocation | null) => void
   onPinModeChange: (enabled: boolean) => void
   onSubmitted: (receipt: IssueReceipt) => void
   onRetryIssues: () => void
@@ -24,6 +26,8 @@ export function IssueOverlays({
   reportOpen,
   pinMode,
   issueLocation,
+  isLocationEligible,
+  isWithinGccBounds,
   issueReceipt,
   issueMapError,
   issueMapTruncated,
@@ -41,6 +45,8 @@ export function IssueOverlays({
         <IssueReportPanel
           lang={lang}
           location={issueLocation}
+          isLocationEligible={isLocationEligible}
+          isWithinGccBounds={isWithinGccBounds}
           pinMode={pinMode}
           onClose={onCloseReport}
           onLocationSelected={onLocationSelected}
@@ -78,3 +84,4 @@ export function IssueOverlays({
     </>
   )
 }
+
