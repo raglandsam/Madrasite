@@ -1,5 +1,6 @@
 # Change log
 
+<<<<<<< HEAD
 ## 2026-12-12 - Explicit capability gate for static vs. API-backed builds
 
 - Added `app/src/features/issues/issueConfig.ts` (`resolveIssueConfig`, `ISSUE_CONFIG`) so issue reporting activates only when `VITE_API_BASE_URL` is a valid HTTP(S) URL (matching HTTPS safety on HTTPS pages) and `VITE_ENABLE_ISSUES` is not disabled.
@@ -16,6 +17,10 @@
 - Merged `main` (`a994dce`) into `feature/ticket-processing-mvp`, retaining lazy MapLibre/map chunking, 6-decimal `.json` browser ward/zone data, constrained basemap tile bounds, and confirmed Ward 109 profiles.
 - Preserved `ISSUE_SOURCE_ID` and its cluster/point layers (`ISSUE_CLUSTER_LAYER_ID`, `ISSUE_CLUSTER_COUNT_LAYER_ID`, `ISSUE_POINT_LAYER_ID`) above ward/basemap layers across Dark ↔ Light theme switches in `ChennaiMap.tsx`.
 - Isolated issue panel, legend, and error CSS (including light-mode and mobile rules) into `app/src/features/issues/issues.css` to minimize shared-file conflict surface in `App.css`, and wrapped the mobile header button row for all four controls.
+
+## 2026-12-12 - Sync 25 km bounds & preload release from main
+
+- Merged `main` (`b3677b3`, carrying the 25 km Chennai bounds lock and parallel resource preloading cleanly onto `main`) back into `feature/ticket-processing-mvp` to keep future branch merges conflict-free.
 
 ## 2026-11-27 - Prevent dark basemap layers obscuring overlays
 
