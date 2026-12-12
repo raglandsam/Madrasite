@@ -1,6 +1,9 @@
 # Change log
 
-<<<<<<< HEAD
+## 2026-12-12 - Keep light-mode zone boundaries continuous (synced from main `a5c14ba`)
+
+- Removed the `[3, 1]` `line-dasharray` from `ZONE_OUTLINE_LAYER_ID` in light mode (`app/src/features/map/wardLayers.ts`) so adjacent GCC zone boundaries render as clean continuous strokes instead of fragmented, out-of-phase dashes.
+
 ## 2026-12-12 - Explicit capability gate for static vs. API-backed builds
 
 - Added `app/src/features/issues/issueConfig.ts` (`resolveIssueConfig`, `ISSUE_CONFIG`) so issue reporting activates only when `VITE_API_BASE_URL` is a valid HTTP(S) URL (matching HTTPS safety on HTTPS pages) and `VITE_ENABLE_ISSUES` is not disabled.
