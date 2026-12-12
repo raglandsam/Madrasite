@@ -37,10 +37,10 @@ const wards = features.map((feature) => {
   if (feature.geometry.type !== 'Polygon' && feature.geometry.type !== 'MultiPolygon') {
     throw new Error(`Ward ${wardId} has unsupported geometry ${feature.geometry.type}.`)
   }
-  return { wardId, zoneId, geometry: feature.geometry }
+  return { ward_id: wardId, zone_id: zoneId, geometry: feature.geometry }
 })
 
-const uniqueWardIds = new Set(wards.map((ward) => ward.wardId))
+const uniqueWardIds = new Set(wards.map((ward) => ward.ward_id))
 if (wards.length !== 200) {
   throw new Error(`Expected 200 validated GCC ward polygons, found ${wards.length}. Refusing to seed incomplete data.`)
 }

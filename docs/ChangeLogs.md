@@ -5,6 +5,7 @@
 - Added `app/src/features/issues/issueConfig.ts` (`resolveIssueConfig`, `ISSUE_CONFIG`) so issue reporting activates only when `VITE_API_BASE_URL` is a valid HTTP(S) URL (matching HTTPS safety on HTTPS pages) and `VITE_ENABLE_ISSUES` is not disabled.
 - Removed the hardcoded `http://127.0.0.1:3001` fallback from `issueApi.ts` so static deployments without an API URL cleanly skip issue layer setup, API polling, and issue overlays instead of raising network errors.
 - Lazy-loaded issue overlay components and `issues.css` behind `ISSUE_CONFIG.enabled` via `IssueOverlays.tsx`, and added Node unit tests in `app/tests/issueConfig.test.ts` (`npm --prefix app test`).
+- Fixed `backend/src/seedWards.ts` record keys (`ward_id`, `zone_id`) to match PostgreSQL `jsonb_to_recordset` columns and verified PostGIS 3.7 migration, 200-ward seeding, and end-to-end API spatial routing.
 
 ## 2026-12-03 - Sync ticket-processing MVP with main performance pipeline
 
