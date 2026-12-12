@@ -9,6 +9,7 @@
 - Improved issue location & pin UX: added coarse geolocation fallback and distinct permission/unavailable messages in `IssueReportPanel.tsx`, added `crosshair` cursor, Escape-to-cancel, compact mobile pin mode, and draggable issue markers (`dragend` sync) in `ChennaiMap.tsx`.
 - Added client-side GCC ward coverage verification (`gccCoverage.ts`) so browser geolocation or pins outside Greater Chennai Corporation limits immediately inform users they are ineligible to post an issue and disable submission, plus distinct handling for denied/timeout/insecure/unexpected geolocation exceptions and fresh `maximumAge: 0` manual retries.
 - Centered map bounds (`CHENNAI_CENTER = [80.2328, 13.0436]`) with a 25 km periphery radius (`computePeripheryBounds`, `minimumZoom: 10`) blocking wide zoom-out beyond Chennai, and added parallel HTML preloads + `mapPreload.ts` to remove fresh-cache initial-load waterfalls.
+- Extracted pure location banner and pin-mode transition logic into `app/src/features/issues/issueLocationState.ts`, locked initial auto-geolocation to panel mount (`useRef`) with `manualPinSelectedRef` error guarding, removed false `'denied'` status when canceling pin placement, and removed duplicate light-theme warning CSS in `issues.css` (with unit tests in `app/tests/issueLocationState.test.ts`).
 
 ## 2026-12-03 - Sync ticket-processing MVP with main performance pipeline
 

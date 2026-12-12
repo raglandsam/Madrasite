@@ -4,6 +4,11 @@ import { ISSUE_STRINGS } from './issueStrings'
 import type { IssueCategory, IssueLocation, IssueReceipt } from './issueTypes'
 import { ISSUE_CATEGORIES } from './issueTypes'
 import { submitIssue } from './issueApi'
+import {
+  resolveLocationBanner,
+  transitionLocationStatusForPinMode,
+  type LocationStatus,
+} from './issueLocationState'
 import './issues.css'
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024
@@ -20,17 +25,6 @@ type Props = {
   onPinModeChange: (enabled: boolean) => void
   onSubmitted: (receipt: IssueReceipt) => void
 }
-
-type LocationStatus =
-  | 'requesting'
-  | 'ready'
-  | 'outside_gcc'
-  | 'denied'
-  | 'unavailable'
-  | 'timeout'
-  | 'insecure_context'
-  | 'unsupported'
-  | 'error'
 
 export function IssueReportPanel({
   lang,
@@ -99,7 +93,7 @@ export function IssueReportPanel({
     }
 
     const handleError = (error: GeolocationPositionError, allowCoarseFallback: boolean) => {
-      if (locationRequestIdRef.current !== requestId) return
+      if (locationRequestIdRef.current !== requestId || manualPinSelectedRef.current) return
       if (
         allowCoarseFallback &&
         (error.code === error.POSITION_UNAVAILABLE || error.code === error.TIMEOUT)
@@ -138,10 +132,16 @@ export function IssueReportPanel({
     }
   }, [isWithinGccBounds, onLocationSelected, onPinModeChange])
 
+  const didRunInitialLocationRef = useRef(false)
+
   useEffect(() => {
-    const requestId = window.setTimeout(() => requestLocation(false), 0)
+    if (didRunInitialLocationRef.current) return
+    const timerId = window.setTimeout(() => {
+      didRunInitialLocationRef.current = true
+      requestLocation(false)
+    }, 0)
     return () => {
-      window.clearTimeout(requestId)
+      window.clearTimeout(timerId)
       locationRequestIdRef.current += 1
     }
   }, [requestLocation])
@@ -199,28 +199,17 @@ export function IssueReportPanel({
     }
   }
 
-  const effectiveOutsideGcc = Boolean(location) && !isLocationEligible
-  const locationMessage = locationStatus === 'requesting'
-    ? text.requesting
-    : effectiveOutsideGcc
-      ? text.locationOutsideGcc
-      : location
-        ? text.locationReady
-        : {
-            ready: text.locationReady,
-            outside_gcc: text.locationOutsideGcc,
-            denied: text.locationDenied,
-            unavailable: text.locationUnavailable,
-            timeout: text.locationTimeout,
-            insecure_context: text.locationInsecureContext,
-            unsupported: text.locationUnsupported,
-            error: text.locationErrorFallback,
-          }[locationStatus]
-
-  const isLocationError = !pinMode && (
-    effectiveOutsideGcc ||
-    (!location && locationStatus !== 'requesting' && locationStatus !== 'ready')
-  )
+  const {
+    message: locationMessage,
+    isWarning: isLocationError,
+    isOutsideGcc: effectiveOutsideGcc,
+  } = resolveLocationBanner({
+    status: locationStatus,
+    location,
+    isLocationEligible,
+    pinMode,
+    messages: text,
+  })
 
   return (
     <aside className={`issue-panel${pinMode ? ' is-pinning' : ''}`} aria-labelledby="issue-panel-title">
@@ -239,7 +228,7 @@ export function IssueReportPanel({
           className={isLocationError ? 'issue-panel__status--warning' : undefined}
           role={isLocationError ? 'alert' : 'status'}
         >
-          {pinMode ? text.pinning : locationMessage}
+          {locationMessage}
         </p>
         {location && (
           <p className="issue-panel__coordinates">
@@ -267,7 +256,7 @@ export function IssueReportPanel({
               if (nextMode) {
                 manualPinSelectedRef.current = true
                 locationRequestIdRef.current += 1
-                if (locationStatus === 'requesting') setLocationStatus('denied')
+                setLocationStatus((previous) => transitionLocationStatusForPinMode(previous, true))
               }
               onPinModeChange(nextMode)
             }}

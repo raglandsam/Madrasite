@@ -292,20 +292,7 @@
   background: rgba(46, 107, 55, 0.05);
 }
 
-.theme-light .issue-panel__status--warning {
-  padding: 0.45rem 0.6rem;
-  border: 1px solid rgba(251, 191, 36, 0.45);
-  border-radius: 0.45rem;
-  color: #fde68a !important;
-  background: rgba(245, 158, 11, 0.14);
-  font-weight: 600;
-}
-
-.map-shell.is-pinning .maplibregl-canvas {
-  cursor: crosshair !important;
-}
-
-.issue-panel__coordinates {
+.theme-light .issue-panel__coordinates {
   color: #244b2d !important;
 }
 
