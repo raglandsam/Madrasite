@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
+  addProtocol,
   LngLatBounds,
   Map as MapLibreMap,
   Marker,
@@ -10,6 +11,7 @@ import {
   type MapLayerMouseEvent,
   type MapMouseEvent,
 } from 'maplibre-gl'
+import { Protocol } from 'pmtiles'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { fetchWardCardData } from './authorityData'
@@ -47,6 +49,8 @@ const IssueOverlays = lazy(async () => {
 })
 
 setWorkerUrl(workerUrl)
+const pmtilesProtocol = new Protocol()
+addProtocol('pmtiles', pmtilesProtocol.tile)
 
 type MapStatus = 'loading' | 'ready' | 'error'
 type AuthorityStatus = 'loading' | 'ready' | 'error'

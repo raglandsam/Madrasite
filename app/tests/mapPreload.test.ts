@@ -5,6 +5,7 @@ import type { StyleSpecification } from 'maplibre-gl'
 import { checkGccWardCoverage } from '../src/features/issues/gccCoverage.ts'
 import { CHENNAI_CENTER } from '../src/features/map/mapConfig.ts'
 import {
+  applyPmtilesSource,
   computeInitialTileUrls,
   decodeBoundaryTopology,
   inlineVectorTileJson,
@@ -80,4 +81,33 @@ test('computeInitialTileUrls derives Chennai center z=11 tile URLs cleanly', () 
   assert.equal(urls.length, 4)
   assert.equal(urls[0], 'https://tiles.openfreemap.org/planet/snap/11/1480/949.pbf')
   assert.deepEqual(computeInitialTileUrls([]), [])
+})
+
+test('applyPmtilesSource rewires openmaptiles vector source to pmtiles:// URL with zoom bounds', () => {
+  const style: StyleSpecification = {
+    version: 8,
+    sources: {
+      openmaptiles: {
+        type: 'vector',
+        url: 'https://tiles.openfreemap.org/planet',
+      },
+    },
+    layers: [],
+  }
+  const bounds: [number, number, number, number] = [80.0023, 12.8175, 80.4633, 13.2697]
+  applyPmtilesSource(
+    style,
+    'https://madrasite-tiles-chennai.s3.ap-south-1.amazonaws.com/chennai.pmtiles',
+    bounds,
+    'OSM',
+  )
+  const src = style.sources.openmaptiles
+  assert.equal(src.type, 'vector')
+  if (src.type === 'vector') {
+    assert.equal(src.url, 'pmtiles://https://madrasite-tiles-chennai.s3.ap-south-1.amazonaws.com/chennai.pmtiles')
+    assert.equal(src.minzoom, 9)
+    assert.equal(src.maxzoom, 14)
+    assert.deepEqual(src.bounds, bounds)
+    assert.equal(src.attribution, 'OSM')
+  }
 })

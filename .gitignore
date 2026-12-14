@@ -45,6 +45,7 @@ NOTES.md
 **/coverage/
 **/.vite/
 backend/var/
+data/tiles/*.pmtiles
 .turbo/
 
 # ==============================================================================

@@ -1,5 +1,6 @@
 import type { StyleSpecification } from 'maplibre-gl'
 import {
+  applyPmtilesSource,
   decodeBoundaryTopology,
   inlineVectorTileJson,
   isWardFeatureCollection,
@@ -182,11 +183,17 @@ async function fetchAndPrepareBasemapStyle(mode: MapThemeMode, signal?: AbortSig
 
   if (isDefaultOpenFreeMap) {
     // Use bundled style JSON + local sprites/glyphs so MapLibre starts immediately on frame 1
-    // without blocking on external style.json fetches; TileJSON warms in parallel.
+    // without blocking on external style.json fetches; TileJSON or PMTiles warms in parallel.
     const bundledStyle = structuredClone(
       (mode === 'dark' ? darkBaseStyle : lightBaseStyle) as unknown as StyleSpecification,
     )
-    return prepareStyle(bundledStyle, mode, true)
+    const prepared = prepareStyle(bundledStyle, mode, true)
+    return applyPmtilesSource(
+      prepared,
+      MAP_CONFIG.pmtilesUrl,
+      getBasemapTileBounds(),
+      MAP_CONFIG.basemapAttribution,
+    )
   }
 
   const res = await fetch(url, { signal })
@@ -194,8 +201,19 @@ async function fetchAndPrepareBasemapStyle(mode: MapThemeMode, signal?: AbortSig
     throw new Error(`Basemap style request failed (${res.status}): ${url}`)
   }
   const style = (await res.json()) as StyleSpecification
-  const tileJson = url.startsWith('https://tiles.openfreemap.org/') ? await loadDefaultOpenFreeMapTileJson() : null
+  const tileJson =
+    !MAP_CONFIG.pmtilesUrl && url.startsWith('https://tiles.openfreemap.org/')
+      ? await loadDefaultOpenFreeMapTileJson()
+      : null
   const prepared = prepareStyle(style, mode, false)
+  if (MAP_CONFIG.pmtilesUrl) {
+    return applyPmtilesSource(
+      prepared,
+      MAP_CONFIG.pmtilesUrl,
+      getBasemapTileBounds(),
+      MAP_CONFIG.basemapAttribution,
+    )
+  }
   return inlineVectorTileJson(prepared, MAP_CONFIG.openFreeMapTileJsonUrl, tileJson, getBasemapTileBounds())
 }
 
@@ -276,12 +294,17 @@ export function loadBoundaryData(signal?: AbortSignal): Promise<BoundaryData> {
   return boundaryDataPromise
 }
 
-/** Kick off parallel TopoJSON boundary, bundled style prep, and TileJSON downloads at boot. */
+/** Kick off parallel TopoJSON boundary, bundled style prep, and PMTiles/TileJSON warmup at boot. */
 export function preloadMapResources(): void {
   const initialTheme = resolveInitialTheme()
   void loadBoundaryData().catch(() => {})
   void loadBasemapStyle(initialTheme).catch(() => {})
-  if (MAP_CONFIG.basemapStyles[initialTheme].startsWith('https://tiles.openfreemap.org/')) {
+  if (MAP_CONFIG.pmtilesUrl && typeof fetch === 'function') {
+    void fetch(MAP_CONFIG.pmtilesUrl, {
+      headers: { Range: 'bytes=0-16383' },
+      mode: 'cors',
+    }).catch(() => {})
+  } else if (MAP_CONFIG.basemapStyles[initialTheme].startsWith('https://tiles.openfreemap.org/')) {
     void loadDefaultOpenFreeMapTileJson().catch(() => {})
   }
 }

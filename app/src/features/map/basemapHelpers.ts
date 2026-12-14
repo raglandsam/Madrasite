@@ -79,6 +79,31 @@ export function inlineVectorTileJson(
   return style
 }
 
+export function applyPmtilesSource(
+  style: StyleSpecification,
+  pmtilesUrl: string,
+  tileBounds: [number, number, number, number],
+  attribution?: string,
+  maxZoom = 14,
+): StyleSpecification {
+  const trimmed = pmtilesUrl.trim()
+  if (!trimmed) return style
+
+  const openmaptiles = style.sources.openmaptiles
+  if (openmaptiles && openmaptiles.type === 'vector') {
+    delete openmaptiles.tiles
+    openmaptiles.url = `pmtiles://${trimmed}`
+    openmaptiles.bounds = tileBounds
+    openmaptiles.minzoom = 9
+    openmaptiles.maxzoom = maxZoom
+    if (attribution && !openmaptiles.attribution) {
+      openmaptiles.attribution = attribution
+    }
+  }
+
+  return style
+}
+
 export function computeInitialTileUrls(
   tileTemplates: readonly string[],
   center: readonly [number, number],

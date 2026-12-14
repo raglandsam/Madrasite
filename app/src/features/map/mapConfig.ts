@@ -42,6 +42,7 @@ export const MAP_CONFIG = {
   wardDataUrl: '/data/wards/chennai-wards.json',
   zoneDataUrl: '/data/wards/chennai-zones.json',
   openFreeMapTileJsonUrl: 'https://tiles.openfreemap.org/planet',
+  pmtilesUrl: env.VITE_PMTILES_URL?.trim() || '',
   wardSourceUrl: 'https://gisgcc.chennaicorporation.gov.in/server/rest/services/GCCDepts/EDPMobile2025/FeatureServer/2',
   authorityDataUrls: {
     wards: '/data/authorities/ward-profiles.json',
