@@ -35,4 +35,3 @@ test('viewportBounds extends ~25 km around Chennai center and contains all GCC w
 
   assert.deepEqual(MAP_CONFIG.viewportBounds, computePeripheryBounds(CHENNAI_CENTER, 25))
 })
-

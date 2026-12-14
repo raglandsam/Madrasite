@@ -206,4 +206,3 @@ export function preloadMapResources(): void {
   void loadWardData().catch(() => {})
   void loadZoneData().catch(() => {})
 }
-

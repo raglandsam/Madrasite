@@ -1,13 +1,29 @@
 # Change log
 
-## 2026-12-12 - Keep light-mode zone boundaries continuous
+## 2026-12-12 - Keep light-mode zone boundaries continuous (synced from main `a5c14ba`)
 
 - Removed the `[3, 1]` `line-dasharray` from `ZONE_OUTLINE_LAYER_ID` in light mode (`app/src/features/map/wardLayers.ts`) so adjacent GCC zone boundaries render as clean continuous strokes instead of fragmented, out-of-phase dashes.
 
-## 2026-12-12 - Enforce 25 km Chennai bounds lock and parallel resource preloading
+## 2026-12-12 - Explicit capability gate for static vs. API-backed builds
 
-- Centered `MAP_CONFIG` (`CHENNAI_CENTER = [80.2328, 13.0436]`) with a 25 km periphery radius (`MAX_PERIPHERY_RADIUS_KM = 25`, `computePeripheryBounds`, `minimumZoom: 10`, `fallbackZoom: 10.8`) so users stay focused on Chennai without zooming out across South India, with unit verification in `app/tests/mapConfig.test.ts`.
-- Extracted basemap style and GeoJSON boundary loading into `app/src/features/map/mapPreload.ts` and added HTML `preconnect`/`preload` links plus boot-time `preloadMapResources()` in `app/src/App.tsx` to eliminate fresh-cache sequential load waterfalls.
+- Added `app/src/features/issues/issueConfig.ts` (`resolveIssueConfig`, `ISSUE_CONFIG`) so issue reporting activates only when `VITE_API_BASE_URL` is a valid HTTP(S) URL (matching HTTPS safety on HTTPS pages) and `VITE_ENABLE_ISSUES` is not disabled.
+- Removed the hardcoded `http://127.0.0.1:3001` fallback from `issueApi.ts` so static deployments without an API URL cleanly skip issue layer setup, API polling, and issue overlays instead of raising network errors.
+- Lazy-loaded issue overlay components and `issues.css` behind `ISSUE_CONFIG.enabled` via `IssueOverlays.tsx`, and added Node unit tests in `app/tests/issueConfig.test.ts` (`npm --prefix app test`).
+- Fixed `backend/src/seedWards.ts` record keys (`ward_id`, `zone_id`) to match PostgreSQL `jsonb_to_recordset` columns and verified PostGIS 3.7 migration, 200-ward seeding, and end-to-end API spatial routing.
+- Improved issue location & pin UX: added coarse geolocation fallback and distinct permission/unavailable messages in `IssueReportPanel.tsx`, added `crosshair` cursor, Escape-to-cancel, compact mobile pin mode, and draggable issue markers (`dragend` sync) in `ChennaiMap.tsx`.
+- Added client-side GCC ward coverage verification (`gccCoverage.ts`) so browser geolocation or pins outside Greater Chennai Corporation limits immediately inform users they are ineligible to post an issue and disable submission, plus distinct handling for denied/timeout/insecure/unexpected geolocation exceptions and fresh `maximumAge: 0` manual retries.
+- Centered map bounds (`CHENNAI_CENTER = [80.2328, 13.0436]`) with a 25 km periphery radius (`computePeripheryBounds`, `minimumZoom: 10`) blocking wide zoom-out beyond Chennai, and added parallel HTML preloads + `mapPreload.ts` to remove fresh-cache initial-load waterfalls.
+- Extracted pure location banner and pin-mode transition logic into `app/src/features/issues/issueLocationState.ts`, locked initial auto-geolocation to panel mount (`useRef`) with `manualPinSelectedRef` error guarding, removed false `'denied'` status when canceling pin placement, rejected low-accuracy network/IP geolocation fixes (`> 2000 m`, e.g. metro centroid fallback) with a persistent `'imprecise'` warning, suppressed the transient bottom `locationRequired` hint while `'requesting'` so `"Use my location"` never flashes it, and removed duplicate light-theme warning CSS in `issues.css` (with unit tests in `app/tests/issueLocationState.test.ts`).
+
+## 2026-12-03 - Sync ticket-processing MVP with main performance pipeline
+
+- Merged `main` (`a994dce`) into `feature/ticket-processing-mvp`, retaining lazy MapLibre/map chunking, 6-decimal `.json` browser ward/zone data, constrained basemap tile bounds, and confirmed Ward 109 profiles.
+- Preserved `ISSUE_SOURCE_ID` and its cluster/point layers (`ISSUE_CLUSTER_LAYER_ID`, `ISSUE_CLUSTER_COUNT_LAYER_ID`, `ISSUE_POINT_LAYER_ID`) above ward/basemap layers across Dark ↔ Light theme switches in `ChennaiMap.tsx`.
+- Isolated issue panel, legend, and error CSS (including light-mode and mobile rules) into `app/src/features/issues/issues.css` to minimize shared-file conflict surface in `App.css`, and wrapped the mobile header button row for all four controls.
+
+## 2026-12-12 - Sync 25 km bounds & preload release from main
+
+- Merged `main` (`b3677b3`, carrying the 25 km Chennai bounds lock and parallel resource preloading cleanly onto `main`) back into `feature/ticket-processing-mvp` to keep future branch merges conflict-free.
 
 ## 2026-11-27 - Prevent dark basemap layers obscuring overlays
 
@@ -44,6 +60,15 @@
 
 - Corrected Ward 109 from Gopalapuram to Choolaimedu in the supplied candidate list and ward profile data.
 - Added GCC Gazette and School Location Service references; the generator now promotes explicitly sourced locality confirmations while preserving candidate status for other labels.
+
+## 2026-11-24 - Local issue-reporting scope expansion
+
+- Expanded the approved milestone from map-only to include anonymous local issue submission, with required browser/manual coordinates, one private image, four user-selected categories, receipt confirmation, and clustered issue pins.
+- Added a loopback-only Express/TypeScript API with PostgreSQL/PostGIS schema, GiST-indexed ward/report geometries, viewport issue queries, and `ST_Covers` ward assignment using the canonical 2025 GCC boundaries.
+- Kept photos in private local storage behind an adapter; cloud deployment and direct-to-object-storage uploads remain future scope.
+- Added a classifier adapter contract only. YOLO model selection, weights, inference, and validation are deferred to a separate decision; no model predictions are simulated.
+- Updated `AGENTS.md`, `docs/Context.md`, `docs/Architecture.md`, and the app/backend setup guides to record the scope change and local-only boundary.
+
 ## 2026-11-24 - Preserve map labels and tiles during theme changes
 
 - Insert ward and zone boundaries below basemap symbol labels so zone graphics no longer obscure locality names.

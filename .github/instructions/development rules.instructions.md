@@ -15,3 +15,6 @@ Before proposing code, implementing features, or making refactors:
      - Date / Session goal
      - Files modified or added
      - Key architectural decisions made
+
+4. **Mobile Compatibility:**
+   - Ensure whatever development process that are enforced to madrasite are mobile compatible as well. BOTH mobile and desktop devices are of equal importance to us...in terms of all aspecsl inlcuding but not limited to performance, usability, accessability, reliability , readability, security, etc. If the solution is not mobile compatible, it is most probably not a valid solution, thought you can enlighten me on the constraint, for an informed approach.

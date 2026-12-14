@@ -4,7 +4,7 @@ Read `docs/Context.md` and `docs/Architecture.md` before changing product code.
 
 ## Current milestone
 
-Build only the interactive Chennai ward map. Do not add issue reporting, accounts, dashboards, authority data, or a backend until the project documentation explicitly expands the scope.
+Build the interactive Chennai ward map and the approved local ticket-submission MVP documented in `docs/Context.md`. The MVP includes anonymous issue submission with required coordinates, one photo, a user-selected category, PostGIS ward matching, and issue pins on the map. Do not add accounts, staff triage, dashboards, cloud deployment, or live YOLO inference.
 
 keep in mind the scope is ever expanding, not stale, so refer to docs/ too
 ## Data rules
@@ -19,6 +19,8 @@ keep in mind the scope is ever expanding, not stale, so refer to docs/ too
 - Keep changes small and focused.
 - Update `docs/ChangeLogs.md` for material user-visible, architectural, or data-pipeline changes.
 - Keep configuration and source URLs out of component bodies.
+- Keep API, report, and classifier contracts in their feature/service boundaries; do not put backend product logic in `src/features/map/`.
+- The local API binds to loopback. Keep local photos private and never return photo URLs in issue/map responses.
 
 - Read the project docs before making changes.
 - Keep scope aligned to the current approved milestone.

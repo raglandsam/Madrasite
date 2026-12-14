@@ -904,8 +904,8 @@ main,
   }
 
   .site-header-right {
-    display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
     gap: 0.4rem;
     width: 100%;
   }
@@ -918,6 +918,10 @@ main,
     padding: 0.4rem 0.5rem;
     white-space: nowrap;
     font-size: 0.72rem;
+  }
+
+  .header-action-btn {
+    flex: 1 1 auto;
   }
 
   .ward-card,
