@@ -4,10 +4,14 @@ import { preloadMapResources } from './features/map/mapPreload'
 
 preloadMapResources()
 
-const ChennaiMap = lazy(async () => {
+const loadChennaiMap = async () => {
   const module = await import('./features/map/ChennaiMap')
   return { default: module.ChennaiMap }
-})
+}
+
+void loadChennaiMap().catch(() => {})
+
+const ChennaiMap = lazy(loadChennaiMap)
 
 function App() {
   return (

@@ -9,10 +9,15 @@ export type WardProperties = {
   ac_no: string | null
 }
 
-export type WardGeometry = {
-  type: 'Polygon' | 'MultiPolygon'
-  coordinates: number[][][] | number[][][][]
-}
+export type WardGeometry =
+  | {
+      type: 'Polygon'
+      coordinates: number[][][]
+    }
+  | {
+      type: 'MultiPolygon'
+      coordinates: number[][][][]
+    }
 
 export type WardFeature = {
   type: 'Feature'

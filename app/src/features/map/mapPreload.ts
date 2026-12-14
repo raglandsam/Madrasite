@@ -1,26 +1,31 @@
 import type { StyleSpecification } from 'maplibre-gl'
+import {
+  decodeBoundaryTopology,
+  inlineVectorTileJson,
+  isWardFeatureCollection,
+  isZoneBoundaryFeatureCollection,
+  type BoundaryData,
+  type VectorTileJson,
+} from './basemapHelpers'
 import { MAP_CONFIG, type MapThemeMode } from './mapConfig'
+import darkBaseStyle from './styles/openfreemap-dark.json'
+import lightBaseStyle from './styles/openfreemap-positron.json'
 import type { WardFeatureCollection, ZoneBoundaryFeatureCollection } from './wardTypes'
 
+export type { BoundaryData }
+
+const DEFAULT_OPENFREEMAP_DARK = 'https://tiles.openfreemap.org/styles/dark'
+const DEFAULT_OPENFREEMAP_LIGHT = 'https://tiles.openfreemap.org/styles/positron'
+
+let boundaryDataPromise: Promise<BoundaryData> | null = null
 let wardDataPromise: Promise<WardFeatureCollection> | null = null
 let zoneDataPromise: Promise<ZoneBoundaryFeatureCollection | null> | null = null
+let tileJsonPromise: Promise<VectorTileJson | null> | null = null
 const basemapStylePromises = new Map<MapThemeMode, Promise<StyleSpecification>>()
 
 export function getBasemapTileBounds(): [number, number, number, number] {
   const [[west, south], [east, north]] = MAP_CONFIG.viewportBounds
   return [west, south, east, north]
-}
-
-export function isWardFeatureCollection(value: unknown): value is WardFeatureCollection {
-  if (!value || typeof value !== 'object') return false
-  const candidate = value as { type?: unknown; features?: unknown }
-  return candidate.type === 'FeatureCollection' && Array.isArray(candidate.features) && candidate.features.length > 0
-}
-
-export function isZoneBoundaryFeatureCollection(value: unknown): value is ZoneBoundaryFeatureCollection {
-  if (!value || typeof value !== 'object') return false
-  const candidate = value as { type?: unknown; features?: unknown }
-  return candidate.type === 'FeatureCollection' && Array.isArray(candidate.features)
 }
 
 function resolveInitialTheme(): MapThemeMode {
@@ -33,32 +38,30 @@ function resolveInitialTheme(): MapThemeMode {
   }
 }
 
-async function fetchAndPrepareBasemapStyle(mode: MapThemeMode, signal?: AbortSignal): Promise<StyleSpecification> {
-  const url = MAP_CONFIG.basemapStyles[mode]
-  if (!url) {
-    return {
-      version: 8,
-      sources: {
-        osm: {
-          type: 'raster',
-          tiles: [MAP_CONFIG.basemapTileUrl],
-          tileSize: 256,
-          bounds: getBasemapTileBounds(),
-          attribution: MAP_CONFIG.basemapAttribution,
-        },
-      },
-      layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
-    }
-  }
+function loadDefaultOpenFreeMapTileJson(): Promise<VectorTileJson | null> {
+  if (tileJsonPromise) return tileJsonPromise
+  tileJsonPromise = fetch(MAP_CONFIG.openFreeMapTileJsonUrl)
+    .then(async (response) => {
+      if (!response.ok) return null
+      const parsed = (await response.json()) as VectorTileJson
+      return Array.isArray(parsed.tiles) && parsed.tiles.length > 0 ? parsed : null
+    })
+    .catch(() => {
+      tileJsonPromise = null
+      return null
+    })
+  return tileJsonPromise
+}
 
-  const res = await fetch(url, { signal })
-  if (!res.ok) {
-    throw new Error(`Basemap style request failed (${res.status}): ${url}`)
+function prepareStyle(style: StyleSpecification, mode: MapThemeMode, useLocalAssets: boolean): StyleSpecification {
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  if (useLocalAssets && origin) {
+    style.sprite = `${origin}/sprites/ofm`
+    style.glyphs = `${origin}/fonts/{fontstack}/{range}.pbf`
+  } else {
+    // Use glyphs supporting both Latin and Tamil character sets
+    style.glyphs = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
   }
-  const style = (await res.json()) as StyleSpecification
-
-  // Use glyphs supporting both Latin and Tamil character sets
-  style.glyphs = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
 
   const bilingualTextField = [
     'case',
@@ -135,6 +138,16 @@ async function fetchAndPrepareBasemapStyle(mode: MapThemeMode, signal?: AbortSig
     style.layers = [...basemapGeometryLayers, ...basemapSymbolLayers]
   }
 
+  // Drop unreferenced sources (e.g., low-zoom natural earth shading unused at zoom >= 10)
+  const usedSources = new Set(
+    style.layers.flatMap((layer) => ('source' in layer && typeof layer.source === 'string' ? [layer.source] : [])),
+  )
+  for (const sourceId of Object.keys(style.sources)) {
+    if (!usedSources.has(sourceId)) {
+      delete style.sources[sourceId]
+    }
+  }
+
   const tileBounds = getBasemapTileBounds()
   for (const source of Object.values(style.sources)) {
     if (source.type === 'vector' || source.type === 'raster' || source.type === 'raster-dem') {
@@ -143,6 +156,47 @@ async function fetchAndPrepareBasemapStyle(mode: MapThemeMode, signal?: AbortSig
   }
 
   return style
+}
+
+async function fetchAndPrepareBasemapStyle(mode: MapThemeMode, signal?: AbortSignal): Promise<StyleSpecification> {
+  const url = MAP_CONFIG.basemapStyles[mode]
+  if (!url) {
+    return {
+      version: 8,
+      sources: {
+        osm: {
+          type: 'raster',
+          tiles: [MAP_CONFIG.basemapTileUrl],
+          tileSize: 256,
+          bounds: getBasemapTileBounds(),
+          attribution: MAP_CONFIG.basemapAttribution,
+        },
+      },
+      layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+    }
+  }
+
+  const isDefaultOpenFreeMap =
+    (mode === 'dark' && url === DEFAULT_OPENFREEMAP_DARK) ||
+    (mode === 'light' && url === DEFAULT_OPENFREEMAP_LIGHT)
+
+  if (isDefaultOpenFreeMap) {
+    // Use bundled style JSON + local sprites/glyphs so MapLibre starts immediately on frame 1
+    // without blocking on external style.json fetches; TileJSON warms in parallel.
+    const bundledStyle = structuredClone(
+      (mode === 'dark' ? darkBaseStyle : lightBaseStyle) as unknown as StyleSpecification,
+    )
+    return prepareStyle(bundledStyle, mode, true)
+  }
+
+  const res = await fetch(url, { signal })
+  if (!res.ok) {
+    throw new Error(`Basemap style request failed (${res.status}): ${url}`)
+  }
+  const style = (await res.json()) as StyleSpecification
+  const tileJson = url.startsWith('https://tiles.openfreemap.org/') ? await loadDefaultOpenFreeMapTileJson() : null
+  const prepared = prepareStyle(style, mode, false)
+  return inlineVectorTileJson(prepared, MAP_CONFIG.openFreeMapTileJsonUrl, tileJson, getBasemapTileBounds())
 }
 
 export function loadBasemapStyle(mode: MapThemeMode, signal?: AbortSignal): Promise<StyleSpecification> {
@@ -199,10 +253,35 @@ export function loadZoneData(signal?: AbortSignal): Promise<ZoneBoundaryFeatureC
   return zoneDataPromise
 }
 
-/** Kick off parallel basemap style + ward/zone boundary downloads at app boot. */
+export function loadBoundaryData(signal?: AbortSignal): Promise<BoundaryData> {
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException('Aborted', 'AbortError'))
+  }
+  if (boundaryDataPromise) return boundaryDataPromise
+
+  boundaryDataPromise = fetch(MAP_CONFIG.boundaryTopoDataUrl)
+    .then(async (response) => {
+      if (!response.ok) {
+        throw new Error('Boundary topology request failed with status ' + response.status + '.')
+      }
+      const parsed: unknown = await response.json()
+      return decodeBoundaryTopology(parsed)
+    })
+    .catch(async () => {
+      boundaryDataPromise = null
+      const [wards, zones] = await Promise.all([loadWardData(), loadZoneData()])
+      return { wards, zones }
+    })
+
+  return boundaryDataPromise
+}
+
+/** Kick off parallel TopoJSON boundary, bundled style prep, and TileJSON downloads at boot. */
 export function preloadMapResources(): void {
   const initialTheme = resolveInitialTheme()
+  void loadBoundaryData().catch(() => {})
   void loadBasemapStyle(initialTheme).catch(() => {})
-  void loadWardData().catch(() => {})
-  void loadZoneData().catch(() => {})
+  if (MAP_CONFIG.basemapStyles[initialTheme].startsWith('https://tiles.openfreemap.org/')) {
+    void loadDefaultOpenFreeMapTileJson().catch(() => {})
+  }
 }

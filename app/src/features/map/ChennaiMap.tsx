@@ -17,7 +17,7 @@ import type { WardCardData } from './authorityTypes'
 import { WardInfoPanel } from './WardInfoPanel'
 import { I18N_STRINGS, type AppLanguage } from './i18n'
 import { MAP_CONFIG, type MapThemeMode } from './mapConfig'
-import { loadBasemapStyle, loadWardData, loadZoneData } from './mapPreload'
+import { loadBasemapStyle, loadBoundaryData } from './mapPreload'
 import {
   addWardLayers,
   addZoneLayers,
@@ -247,12 +247,9 @@ export function ChennaiMap() {
     const initMap = async () => {
       try {
         setStatus('loading')
-        const wardPromise = wardDataRef.current
-          ? Promise.resolve(wardDataRef.current)
-          : loadWardData(abortController.signal)
-        const zonePromise = zoneDataRef.current !== null
-          ? Promise.resolve(zoneDataRef.current)
-          : loadZoneData(abortController.signal)
+        const boundaryPromise = wardDataRef.current
+          ? Promise.resolve({ wards: wardDataRef.current, zones: zoneDataRef.current })
+          : loadBoundaryData(abortController.signal)
 
         const style = await loadBasemapStyle(themeModeRef.current, abortController.signal)
         if (destroyed) return
@@ -376,7 +373,7 @@ export function ChennaiMap() {
             let zoneData = zoneDataRef.current
 
             if (!wardData) {
-              const [loadedWards, loadedZones] = await Promise.all([wardPromise, zonePromise])
+              const { wards: loadedWards, zones: loadedZones } = await boundaryPromise
               wardData = loadedWards
               wardDataRef.current = loadedWards
               setWardDataState(loadedWards)

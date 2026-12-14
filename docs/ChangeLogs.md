@@ -1,5 +1,12 @@
 # Change log
 
+## 2026-12-14 - Fresh-cache boundary TopoJSON & parallel TileJSON/tile preload
+
+- Added `.github/instructions/cloud-and-reliability.instructions.md` documenting Cloudflare R2 vs. AWS credit usage, exact provider migration paths, and long-term engineering standards.
+- Generated `app/public/data/wards/chennai-boundaries.topo.json` (`scripts/build-browser-topojson.mjs`, quantized `1e6`, `425.3 KB` raw / `142.6 KB` gzip vs. `1,934.2 KB` / `453.3 KB` GeoJSON) and decoded it via `loadBoundaryData` in `app/src/features/map/mapPreload.ts` with automatic GeoJSON fallback while keeping canonical `data/` untouched.
+- Bundled default OpenFreeMap dark/positron styles (`app/src/features/map/styles/`), local `ofm` sprites (`app/public/sprites/`), and Latin+Tamil `Noto Sans Regular` glyph blocks (`app/public/fonts/Noto Sans Regular/`) with `basemapHelpers.ts` so `MapLibreMap` and Dark ↔ Light switching initialize without blocking on remote `style.json` / font/sprite fetches, while warming `planet` TileJSON in parallel and starting `ChennaiMap` chunk loading at boot (`App.tsx`).
+- Added unit tests in `app/tests/mapPreload.test.ts` verifying TopoJSON spatial coverage parity, inline TileJSON patching, and initial tile URL calculation.
+
 ## 2026-12-12 - Keep light-mode zone boundaries continuous (synced from main `a5c14ba`)
 
 - Removed the `[3, 1]` `line-dasharray` from `ZONE_OUTLINE_LAYER_ID` in light mode (`app/src/features/map/wardLayers.ts`) so adjacent GCC zone boundaries render as clean continuous strokes instead of fragmented, out-of-phase dashes.

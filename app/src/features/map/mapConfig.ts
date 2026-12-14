@@ -38,8 +38,10 @@ export const MAP_CONFIG = {
   maximumZoom: 18,
   maxPeripheryRadiusKm: MAX_PERIPHERY_RADIUS_KM,
   viewportBounds: computePeripheryBounds(CHENNAI_CENTER, MAX_PERIPHERY_RADIUS_KM),
+  boundaryTopoDataUrl: '/data/wards/chennai-boundaries.topo.json',
   wardDataUrl: '/data/wards/chennai-wards.json',
   zoneDataUrl: '/data/wards/chennai-zones.json',
+  openFreeMapTileJsonUrl: 'https://tiles.openfreemap.org/planet',
   wardSourceUrl: 'https://gisgcc.chennaicorporation.gov.in/server/rest/services/GCCDepts/EDPMobile2025/FeatureServer/2',
   authorityDataUrls: {
     wards: '/data/authorities/ward-profiles.json',
