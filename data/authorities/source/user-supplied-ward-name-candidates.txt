@@ -1,8 +1,8 @@
 
 Zone 1: THIRUVOTTRIYUR
 
-• Ward 1: Kathivakkam
-• Ward 2: Ennore
+• Ward 1: Ennore
+• Ward 2: Kathivakkam
 • Ward 3: Ernavoor
 • Ward 4: Ajax
 • Ward 5: Tiruvottiyur

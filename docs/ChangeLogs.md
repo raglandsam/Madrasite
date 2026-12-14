@@ -1,5 +1,13 @@
 # Change log
 
+## 2026-12-14 - Correct Zone 1 Ward 1/2 candidate locality labels
+
+- Swapped the supplied candidate labels to Ward 1: Ennore and Ward 2: Kathivakkam, retaining candidate status because GCC does not publish a single canonical locality name per ward.
+- Cross-checked against the [GCC 2022 Area Sabha Gazette](https://chennaicorporation.gov.in/gcc/area_sabha/pdf/gazette.pdf), whose Ward 1 street list includes Ennore Express Road and Ennore Kuppam, and whose Ward 2 list includes Nehru Nagar and Kathivakkam High Road. This supports these locality candidates, not official canonical ward names; the user also checked the GCC map and Google Maps.
+- Reviewed repeated locality labels: Choolaimedu appears for Wards 105 and 109. GCC polling-area records for Ward 105 and the GCC Area Sabha Gazette for Ward 109 list Choolaimedu streets in each, so this duplicate is supported and is not evidence of a row swap by itself. Sources: [Ward 105 polling-area list](https://portal.chennaicorporation.gov.in/gcc/election/Blo_PollingStations/polling_stations/21-Anna%20Nagar/21.pdf#page=31); [GCC Area Sabha Gazette](https://chennaicorporation.gov.in/gcc/area_sabha/pdf/gazette.pdf).
+- Ward 113's candidate label contains "Teplicane"; GCC street-vendor records use "Triplicane" for Ward 113, but do not establish the extra "East" label, so it remains a candidate and unchanged. [GCC Zone 9 street-vendor list](https://chennaicorporation.gov.in/gcc/pdf/Zone%209.pdf#page=108).
+- Ward 187's candidate "Apollo Apollo Nagar" is unsupported by the official records checked. GCC's draft lists Ward 187 streets and Madipakkam Main Road, and GCC's facility listing places a Ward 187 facility in Madipakkam; that does not establish a single replacement ward label, so it remains unchanged and unconfirmed. Sources: [GCC draft delimitation report](https://chennaicorporation.gov.in/delimitation_draft/pdf/DELIMITATION_OF_WARDS_DRAFT_PROPOSAL_ENGLISH.pdf#page=206); [GCC location service](https://chennaicorporation.gov.in/gcc/citizen-details/location-service/ser_ammaunavagam.jsp).
+
 ## 2026-12-14 - Fresh-cache boundary TopoJSON & parallel TileJSON/tile preload
 
 - Added `.github/instructions/cloud-and-reliability.instructions.md` documenting Cloudflare R2 vs. AWS credit usage, exact provider migration paths, and long-term engineering standards.
