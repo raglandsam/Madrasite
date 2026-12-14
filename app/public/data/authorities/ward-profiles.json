@@ -6,7 +6,7 @@
     {
       "wardNumber": 1,
       "wardId": "18887",
-      "name": "Kathivakkam",
+      "name": "Ennore",
       "nameStatus": "candidate",
       "nameConfirmed": "no",
       "nameSource": "User-supplied ward-name list (candidate labels)",
@@ -22,7 +22,7 @@
     {
       "wardNumber": 2,
       "wardId": "18888",
-      "name": "Ennore",
+      "name": "Kathivakkam",
       "nameStatus": "candidate",
       "nameConfirmed": "no",
       "nameSource": "User-supplied ward-name list (candidate labels)",
@@ -2277,7 +2277,7 @@
       "name": "Choolaimedu",
       "nameStatus": "confirmed",
       "nameConfirmed": "yes",
-      "nameSource": "Confirmed from Greater Chennai Corporation Gazette and School Location Service",
+      "nameSource": "Greater Chennai Corporation Area Sabha Gazette (2022), Ward 109 street listings; GCC School Location Service, Ward 109 listings.",
       "zone": {
         "number": 9,
         "name": "Teynampet",
