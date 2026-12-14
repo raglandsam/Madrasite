@@ -5,6 +5,15 @@ const env: Partial<ImportMetaEnv> = typeof import.meta !== 'undefined' && import
 /** Geographic midpoint of the 200 validated GCC 2025 ward boundaries. */
 export const CHENNAI_CENTER = [80.2328, 13.0436] as const
 
+/** Default regional PMTiles archive hosted in ap-south-1 (Mumbai). */
+export const DEFAULT_PMTILES_URL = 'https://madrasite-tiles-chennai.s3.ap-south-1.amazonaws.com/chennai.pmtiles'
+
+const envPmtilesUrl = env.VITE_PMTILES_URL?.trim()
+const resolvedPmtilesUrl =
+  envPmtilesUrl && ['off', 'none', 'disabled', 'false'].includes(envPmtilesUrl.toLowerCase())
+    ? ''
+    : envPmtilesUrl || DEFAULT_PMTILES_URL
+
 /** Maximum allowed panning/zoom-out radius around Chennai's center in kilometers. */
 export const MAX_PERIPHERY_RADIUS_KM = 25
 
@@ -42,7 +51,7 @@ export const MAP_CONFIG = {
   wardDataUrl: '/data/wards/chennai-wards.json',
   zoneDataUrl: '/data/wards/chennai-zones.json',
   openFreeMapTileJsonUrl: 'https://tiles.openfreemap.org/planet',
-  pmtilesUrl: env.VITE_PMTILES_URL?.trim() || '',
+  pmtilesUrl: resolvedPmtilesUrl,
   wardSourceUrl: 'https://gisgcc.chennaicorporation.gov.in/server/rest/services/GCCDepts/EDPMobile2025/FeatureServer/2',
   authorityDataUrls: {
     wards: '/data/authorities/ward-profiles.json',

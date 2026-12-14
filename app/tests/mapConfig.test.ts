@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { CHENNAI_CENTER, MAX_PERIPHERY_RADIUS_KM, MAP_CONFIG, computePeripheryBounds } from '../src/features/map/mapConfig.ts'
+import {
+  CHENNAI_CENTER,
+  DEFAULT_PMTILES_URL,
+  MAX_PERIPHERY_RADIUS_KM,
+  MAP_CONFIG,
+  computePeripheryBounds,
+} from '../src/features/map/mapConfig.ts'
 
 function haversineKm(lng1: number, lat1: number, lng2: number, lat2: number): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180
@@ -34,4 +40,5 @@ test('viewportBounds extends ~25 km around Chennai center and contains all GCC w
   assert.ok(south < 12.852 && north > 13.235)
 
   assert.deepEqual(MAP_CONFIG.viewportBounds, computePeripheryBounds(CHENNAI_CENTER, 25))
+  assert.equal(MAP_CONFIG.pmtilesUrl, DEFAULT_PMTILES_URL)
 })
